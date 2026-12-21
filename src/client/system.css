@@ -1,0 +1,194 @@
+/* Базовые стили системы. Классы с префиксом cortex-, чтобы не пересекаться
+   с Tailwind-классами и разметкой приложения. */
+
+.cortex-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  color: var(--ui-text);
+}
+
+.cortex-sheet__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cortex-sheet__label {
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-sheet__value {
+  font-size: 1rem;
+}
+
+.cortex-sheet__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cortex-sheet__grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cortex-sheet__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
+}
+
+.cortex-sheet__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.cortex-sheet__status {
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-sheet__status--error {
+  color: var(--ui-error, #e5484d);
+}
+
+.cortex-section {
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cortex-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cortex-section__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cortex-section__hint {
+  font-size: 0.78rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-control {
+  width: 100%;
+}
+
+.cortex-select,
+.cortex-text-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.16));
+  background: var(--ui-bg, rgba(255, 255, 255, 0.04));
+  color: var(--ui-text, inherit);
+  font: inherit;
+  color-scheme: dark;
+}
+
+.cortex-text-input--small {
+  min-height: 28px;
+  padding: 2px 6px;
+}
+
+.cortex-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cortex-row__grow {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.cortex-row__fixed {
+  flex: 0 0 auto;
+}
+
+.cortex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cortex-empty {
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-bg-muted, rgba(255, 255, 255, 0.06));
+  font-size: 0.75rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-step-cells {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cortex-step-cell {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.2));
+  background: transparent;
+  cursor: pointer;
+}
+
+.cortex-step-cell--filled {
+  background: var(--ui-primary, #3b82f6);
+  border-color: var(--ui-primary, #3b82f6);
+}
+
+.cortex-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+}
+
+.cortex-tech-card {
+  border: 1px dashed var(--ui-border, rgba(255, 255, 255, 0.16));
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cortex-sheet__section {
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

@@ -1,0 +1,19 @@
+{
+  "id": "cortex-prime",
+  "name": "Cortex Prime",
+  "version": "0.1.0",
+  "description": "Неофициальная игровая система Cortex Prime для VTTG: универсальное ядро и пресет «Нефритовая Империя»",
+  "author": "Aleksey Solokhin",
+  "license": "MIT",
+  "compatibility": {
+    "minimum": "1.0.137",
+    "verified": "1.0.137"
+  },
+  "client": {
+    "entry": "client.js",
+    "styles": ["client.css"]
+  },
+  "hostContract": {
+    "version": "2.9.0"
+  }
+}
