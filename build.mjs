@@ -41,7 +41,8 @@ for (const file of ['index.js', 'rules.js', 'system.json']) {
   cpSync(path.join(ROOT, file), path.join(DIST, file));
 }
 
-cpSync(path.join(ROOT, 'presets'), path.join(DIST, 'presets'), { recursive: true });
+// Общие правила (ядро, пресеты, фичи) нужны серверному index.js в рантайме.
+cpSync(path.join(ROOT, 'src', 'shared'), path.join(DIST, 'src', 'shared'), { recursive: true });
 
 // package.json папки системы: Node должен читать index.js как ESM.
 writeFileSync(

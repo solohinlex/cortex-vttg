@@ -3,7 +3,7 @@
  * Отношения персонажа: кто, кубик, знак (благоволит / нейтрально / злится)
  * и заметка. Одно отношение — одна запись с уникальным id.
  */
-import { DIE_STEPS } from '../../../rules.js';
+import { DIE_STEPS } from '../../../shared/index.js';
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },

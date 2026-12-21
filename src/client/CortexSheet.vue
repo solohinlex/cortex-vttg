@@ -1,31 +1,22 @@
 <script setup>
 /**
- * Лист персонажа Cortex Prime (M1).
+ * Лист персонажа Cortex Prime.
  *
- * Универсальное ядро: ОС, заметки, пользовательские трейт-сеты (пресет custom).
- * Пресет «Нефритовая Империя»: профиль, трекер ступени, отличия, первоэлементы
- * с помощником циклов у-син, открытые трейт-сеты, отношения, техники,
- * расходники и порча.
+ * Общие поля (имя, пресет, ОС, заметки) + секции выбранного пресета из
+ * клиентского реестра пресетов. Роллер и Doom Pool — отдельные модалки.
  */
 import { computed, ref, watch } from 'vue';
 import { emitEntityChange } from '@/core/entityUtils';
 import { useModalManager } from '@/shared_ui/composables/useModalManager';
-import { DIE_STEPS, normalizeActorSystem } from '../../rules.js';
+import { useWorldStore } from '@/stores/worldStore';
 import {
-  CULTIVATION_STEPS,
-  OPEN_TRAIT_SETS,
-  PATHS,
-  PRESET_ID,
-  PRESET_LABEL,
-  STEP_TRACK_CELLS,
-} from '../../presets/jade-empire.js';
-import ConsumablesEditor from './components/ConsumablesEditor.vue';
-import CorruptionEditor from './components/CorruptionEditor.vue';
-import ElementsEditor from './components/ElementsEditor.vue';
-import RelationsEditor from './components/RelationsEditor.vue';
-import TechniquesEditor from './components/TechniquesEditor.vue';
-import TraitListEditor from './components/TraitListEditor.vue';
-import TraitSetsEditor from './components/TraitSetsEditor.vue';
+  getPreset,
+  listPresets,
+  normalizeActorSystem,
+} from '../../rules.js';
+import { getPresetSections } from './presets/index.js';
+import { resolveAssetUrl } from './utils/assetUrl.js';
+import CortexRollModal from './CortexRollModal.vue';
 
 const props = defineProps({
   open: Boolean,
@@ -48,9 +39,9 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'save', 'close', 'bring-to-front', 'update:minimized']);
 
 const modalManager = useModalManager();
+const worldStore = useWorldStore();
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
-const trackCells = Array.from({ length: STEP_TRACK_CELLS }, (_, index) => index + 1);
 
 const draft = ref(null);
 const base = ref(null);
@@ -58,6 +49,9 @@ const createdId = ref(null);
 const saving = ref(false);
 const status = ref('');
 const statusIsError = ref(false);
+const isRollOpen = ref(false);
+
+const presetOptions = listPresets();
 
 const actorFromWorld = computed(() => {
   const id = props.actorId || createdId.value;
@@ -87,19 +81,43 @@ function cleanForWrite(actor) {
   return copy;
 }
 
+/** Приводит объект к каноническому виду (порядок ключей не важен). */
+function canonical(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+
+  if (value && typeof value === 'object') {
+    const result = {};
+
+    for (const key of Object.keys(value).sort()) {
+      result[key] = canonical(value[key]);
+    }
+
+    return result;
+  }
+
+  return value;
+}
+
 function tracked(actor) {
   if (!actor) {
     return '';
   }
 
-  return JSON.stringify({ name: actor.name ?? '', system: actor.system ?? {} });
+  return JSON.stringify(canonical({
+    name: actor.name ?? '',
+    system: actor.system ?? {},
+  }));
 }
 
 const dirty = computed(() => tracked(draft.value) !== tracked(base.value));
 
 function resetFromWorld(actor) {
-  base.value = clone(actor);
-  draft.value = toDraft(actor);
+  const next = toDraft(actor);
+
+  base.value = clone(next);
+  draft.value = clone(next);
 }
 
 if (actorFromWorld.value) {
@@ -119,8 +137,6 @@ watch(
       return;
     }
 
-    // После создания/сохранения или при внешнем обновлении, пока черновик
-    // чистый, подтягиваем свежую сущность мира.
     if (!dirty.value) {
       resetFromWorld(actor);
     }
@@ -129,59 +145,92 @@ watch(
 );
 
 const system = computed(() => draft.value?.system ?? {});
-const isJadeEmpire = computed(() => system.value.preset === PRESET_ID);
-const presetLabel = computed(() => (isJadeEmpire.value ? PRESET_LABEL : 'Универсальный Cortex'));
-const currentStep = computed(
-  () => CULTIVATION_STEPS.find((step) => step.key === system.value.step) ?? CULTIVATION_STEPS[0],
-);
+const preset = computed(() => getPreset(system.value.preset));
+const presetSections = computed(() => getPresetSections(system.value.preset));
+
+const portraitFailed = ref(false);
+const portraitUrl = computed(() => {
+  const data = actorFromWorld.value ?? draft.value;
+  const path = data?.avatar || data?.token?.imageUrl || '';
+
+  return resolveAssetUrl(path, props.worldPort);
+});
+const showPortrait = computed(() => Boolean(portraitUrl.value) && !portraitFailed.value);
+
+watch(portraitUrl, () => {
+  portraitFailed.value = false;
+});
 
 function setPreset(event) {
   if (!draft.value) {
     return;
   }
 
-  const preset = event.target.value;
-  const current = draft.value.system ?? {};
+  const presetId = event.target.value;
 
-  if (preset === PRESET_ID) {
-    draft.value.system = normalizeActorSystem({ ...current, preset: PRESET_ID });
-  } else {
-    const customSets = Array.isArray(current.customSets) && current.customSets.length > 0
-      ? current.customSets
-      : [{ id: 'set-1', label: 'Трейт-сет 1', traits: [] }];
-
-    draft.value.system = normalizeActorSystem({
-      ...current,
-      preset: 'custom',
-      customSets,
-    });
-  }
-}
-
-function setStepTrack(cell) {
-  if (!draft.value) {
-    return;
-  }
-
-  const current = Number(draft.value.system.stepTrack) || 0;
-
-  draft.value.system.stepTrack = current === cell ? cell - 1 : cell;
-}
-
-function updateDistinction(index, patch) {
-  if (!draft.value) {
-    return;
-  }
-
-  const list = draft.value.system.distinctions ?? [];
-
-  draft.value.system.distinctions = list.map((entry, i) => (
-    i === index ? { ...entry, ...patch } : entry
-  ));
+  draft.value.system = normalizeActorSystem({ ...draft.value.system, preset: presetId });
 }
 
 function close() {
   emit('update:open', false);
+}
+
+const canOpenSettings = computed(() => {
+  const actor = actorFromWorld.value;
+
+  if (!actor) {
+    return false;
+  }
+
+  if (worldStore.isGM) {
+    return true;
+  }
+
+  const userId = worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId;
+
+  return Boolean(
+    userId
+    && ((Array.isArray(actor.ownerIds) && actor.ownerIds.includes(userId)) || actor.ownerId === userId),
+  );
+});
+
+function openSettings() {
+  const actor = actorFromWorld.value;
+
+  if (!actor) {
+    return;
+  }
+
+  modalManager.openModal('ActorSettingsModal', {
+    actorId: actor.id,
+    actorData: actor,
+    socket: props.socket,
+    worldId: props.worldId,
+    users: props.users,
+    worldPort: props.worldPort,
+    isAdmin: props.isAdmin,
+    zIndex: (props.zIndex || 10000) + 10,
+  });
+}
+
+function openRoll() {
+  if (!actorFromWorld.value) {
+    status.value = 'Сначала сохраните персонажа';
+    statusIsError.value = true;
+
+    return;
+  }
+
+  if (dirty.value) {
+    status.value = 'Сохраните лист перед броском';
+    statusIsError.value = true;
+
+    return;
+  }
+
+  status.value = '';
+  statusIsError.value = false;
+  isRollOpen.value = true;
 }
 
 async function save() {
@@ -220,6 +269,7 @@ async function save() {
       props.socket.emit('actor:created', payload);
 
       base.value = clone(payload);
+      draft.value = clone(payload);
       createdId.value = id;
 
       if (props.modalId) {
@@ -242,6 +292,7 @@ async function save() {
 
       if (outcome?.ok) {
         base.value = clone(payload);
+        draft.value = clone(payload);
         status.value = 'Сохранено';
       } else {
         status.value = `Не удалось сохранить${outcome?.reason ? `: ${outcome.reason}` : ''}`;
@@ -275,223 +326,65 @@ async function save() {
   >
     <template #body>
       <div v-if="draft" class="cortex-sheet">
-        <!-- Основное -->
         <div class="cortex-section">
-          <div class="cortex-sheet__grid">
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-actor-name">Имя персонажа</label>
-              <UInput
-                id="cortex-actor-name"
-                v-model="draft.name"
-                icon="tabler:user"
-                class="cortex-control"
+          <div class="cortex-hero">
+            <div class="cortex-portrait">
+              <img
+                v-if="showPortrait"
+                :src="portraitUrl"
+                alt="Портрет персонажа"
+                class="cortex-portrait__img"
+                @error="portraitFailed = true"
               />
+              <UIcon v-else name="tabler:user" class="cortex-portrait__icon" />
             </div>
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-actor-preset">Пресет</label>
-              <select
-                id="cortex-actor-preset"
-                class="cortex-select"
-                :value="system.preset"
-                @change="setPreset"
-              >
-                <option :value="PRESET_ID">{{ PRESET_LABEL }}</option>
-                <option value="custom">Универсальный Cortex</option>
-              </select>
-            </div>
-          </div>
 
-          <div class="cortex-sheet__grid">
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-actor-pp">Очки сюжета (ОС)</label>
-              <UInputNumber
-                id="cortex-actor-pp"
-                v-model="draft.system.plotPoints"
-                :min="0"
-                :step="1"
-              />
-            </div>
-            <div class="cortex-sheet__row">
-              <span class="cortex-sheet__label">Текущий пресет</span>
-              <span class="cortex-sheet__value">{{ presetLabel }}</span>
+            <div class="cortex-hero__body">
+              <div class="cortex-sheet__grid">
+                <div class="cortex-sheet__row">
+                  <label class="cortex-sheet__label" for="cortex-actor-name">Имя персонажа</label>
+                  <UInput
+                    id="cortex-actor-name"
+                    v-model="draft.name"
+                    icon="tabler:user"
+                    class="cortex-control"
+                  />
+                </div>
+                <div class="cortex-sheet__row">
+                  <label class="cortex-sheet__label" for="cortex-actor-preset">Пресет</label>
+                  <select
+                    id="cortex-actor-preset"
+                    class="cortex-select"
+                    :value="system.preset"
+                    @change="setPreset"
+                  >
+                    <option v-for="option in presetOptions" :key="option.id" :value="option.id">
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="cortex-sheet__grid">
+                <div class="cortex-sheet__row">
+                  <label class="cortex-sheet__label" for="cortex-actor-pp">Очки сюжета (ОС)</label>
+                  <UInputNumber
+                    id="cortex-actor-pp"
+                    v-model="draft.system.plotPoints"
+                    :min="0"
+                    :step="1"
+                  />
+                </div>
+                <div class="cortex-sheet__row">
+                  <span class="cortex-sheet__label">Текущий пресет</span>
+                  <span class="cortex-sheet__value">{{ preset.label }}</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Пресет «Нефритовая Империя» -->
-        <template v-if="isJadeEmpire">
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Путь и совершенствование</h3>
-              <span class="cortex-chip">{{ currentStep.label }} · {{ currentStep.die }}</span>
-            </div>
-
-            <div class="cortex-sheet__grid cortex-sheet__grid--three">
-              <div class="cortex-sheet__row">
-                <label class="cortex-sheet__label" for="cortex-path">Путь</label>
-                <select id="cortex-path" v-model="system.path" class="cortex-select">
-                  <option v-for="path in PATHS" :key="path.key" :value="path.key">
-                    {{ path.label }}
-                  </option>
-                </select>
-              </div>
-              <div class="cortex-sheet__row">
-                <label class="cortex-sheet__label" for="cortex-step">Ступень</label>
-                <select id="cortex-step" v-model="system.step" class="cortex-select">
-                  <option v-for="step in CULTIVATION_STEPS" :key="step.key" :value="step.key">
-                    {{ step.label }} ({{ step.die }})
-                  </option>
-                </select>
-              </div>
-              <div class="cortex-sheet__row">
-                <label class="cortex-sheet__label" for="cortex-magic-cap">Потолок магии</label>
-                <select id="cortex-magic-cap" v-model="system.magicCap" class="cortex-select">
-                  <option v-for="die in DIE_STEPS" :key="die" :value="die">{{ die }}</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-practice">Практика ступени</label>
-              <UInput
-                id="cortex-practice"
-                v-model="system.practice"
-                placeholder="Что практикую / чего избегаю"
-                class="cortex-control"
-              />
-            </div>
-
-            <div class="cortex-sheet__row">
-              <span class="cortex-sheet__label">
-                Трекер ступени: {{ system.stepTrack }} / {{ STEP_TRACK_CELLS }}
-              </span>
-              <div class="cortex-step-cells">
-                <button
-                  v-for="cell in trackCells"
-                  :key="cell"
-                  type="button"
-                  class="cortex-step-cell"
-                  :class="{ 'cortex-step-cell--filled': cell <= system.stepTrack }"
-                  :aria-label="`Клетка трекера ${cell}`"
-                  @click.left.exact.prevent="setStepTrack(cell)"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Отличия</h3>
-              <span class="cortex-section__hint">d8 — помогает, d4 — мешает (+1 ОС)</span>
-            </div>
-            <div v-for="(distinction, index) in system.distinctions" :key="distinction.id" class="cortex-row">
-              <div class="cortex-row__grow">
-                <UInput
-                  :model-value="distinction.label"
-                  :placeholder="`Отличие ${index + 1}`"
-                  class="cortex-control"
-                  @update:model-value="updateDistinction(index, { label: $event })"
-                />
-              </div>
-              <div class="cortex-row__fixed">
-                <select
-                  class="cortex-select"
-                  :value="distinction.die"
-                  :aria-label="`Кубик отличия ${index + 1}`"
-                  @change="updateDistinction(index, { die: $event.target.value })"
-                >
-                  <option v-for="die in DIE_STEPS" :key="die" :value="die">{{ die }}</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Первоэлементы</h3>
-              <span class="cortex-section__hint">закрытый сет · циклы у-син</span>
-            </div>
-            <ElementsEditor
-              v-model="draft.system.elements"
-              :main-element="system.mainElement"
-              @update:main-element="draft.system.mainElement = $event"
-            />
-          </div>
-
-          <div v-for="set in OPEN_TRAIT_SETS" :key="set.key" class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">{{ set.label }}</h3>
-            </div>
-            <TraitListEditor
-              v-model="draft.system.traitSets[set.key]"
-              :add-label="`Добавить: ${set.label}`"
-            />
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Отношения</h3>
-              <span class="cortex-section__hint">благоволит — в пул; злится — в оппозицию</span>
-            </div>
-            <RelationsEditor v-model="draft.system.relations" />
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Личные техники</h3>
-            </div>
-            <TechniquesEditor v-model="draft.system.techniques" />
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Расходники</h3>
-            </div>
-            <ConsumablesEditor v-model="draft.system.consumables" />
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Порча и последствия</h3>
-            </div>
-            <CorruptionEditor v-model="draft.system.corruption" />
-          </div>
-
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Медитация и прорыв предела</h3>
-            </div>
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-meditation">Медитация</label>
-              <UTextarea
-                id="cortex-meditation"
-                v-model="system.meditationNotes"
-                :rows="2"
-                class="cortex-control"
-              />
-            </div>
-            <div class="cortex-sheet__row">
-              <label class="cortex-sheet__label" for="cortex-breakthrough">Прорыв предела</label>
-              <UTextarea
-                id="cortex-breakthrough"
-                v-model="system.breakthroughNotes"
-                :rows="2"
-                class="cortex-control"
-              />
-            </div>
-          </div>
-        </template>
-
-        <!-- Универсальное ядро Cortex -->
-        <template v-else>
-          <div class="cortex-section">
-            <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Трейт-сеты</h3>
-              <span class="cortex-section__hint">из каждого сета в пул берётся один кубик</span>
-            </div>
-            <TraitSetsEditor v-model="draft.system.customSets" />
-          </div>
-        </template>
+        <component :is="presetSections" :system="draft.system" />
 
         <div class="cortex-section">
           <div class="cortex-section__head">
@@ -512,6 +405,23 @@ async function save() {
         </span>
         <div class="cortex-sheet__actions">
           <UButton
+            variant="soft"
+            color="primary"
+            icon="tabler:dice"
+            @click.left.exact.prevent="openRoll"
+          >
+            Бросить пул
+          </UButton>
+          <UButton
+            v-if="canOpenSettings"
+            variant="soft"
+            color="neutral"
+            icon="tabler:settings"
+            @click.left.exact.prevent="openSettings"
+          >
+            Настройки
+          </UButton>
+          <UButton
             variant="ghost"
             color="neutral"
             @click.left.exact.prevent="close"
@@ -530,4 +440,10 @@ async function save() {
       </div>
     </template>
   </UDraggableModal>
+
+  <CortexRollModal
+    v-model:open="isRollOpen"
+    :actor="actorFromWorld"
+    :socket="props.socket"
+  />
 </template>

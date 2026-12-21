@@ -2,10 +2,20 @@
  * Серверная часть игровой системы `cortex-prime` для VTTG.
  *
  * Контракт VttSystem структурный: обязательны только id/name/version.
- * Правила Cortex — в общем `rules.js`, данные пресетов — в `presets/`.
+ * Чистые правила — в `rules.js` (фасад `src/shared/`), пресеты — `src/shared/presets/`,
+ * опциональные фичи — `src/shared/features/`.
  */
 
-import { createDefaultActorTemplate, normalizeActorSystem } from './rules.js';
+import {
+  addHitchesToDoomPool,
+  createDefaultActorTemplate,
+  DOOM_POOL_OWNER_ID,
+  DOOM_POOL_SCOPE,
+  DOOM_POOL_SETTING,
+  DOOM_POOL_SETTING_KEY,
+  normalizeActorSystem,
+  normalizeDoomPool,
+} from './rules.js';
 
 export class CortexPrimeSystem {
   id = 'cortex-prime';
@@ -14,12 +24,75 @@ export class CortexPrimeSystem {
 
   version = '0.1.0';
 
+  api = null;
+
+  /** Серверное API мира (records/settings) доступно после запуска мира. */
+  init(api) {
+    this.api = api;
+  }
+
+  destroy() {
+    this.api = null;
+  }
+
+  /**
+   * Опциональные правила мира. Сейчас — Doom Pool (по умолчанию выключен).
+   */
+  getSystemSettings() {
+    return [DOOM_POOL_SETTING];
+  }
+
   /**
    * В Cortex Prime нет фиксированной очереди по инициативе: ход передаётся
    * по договорённости или по обстановке.
    */
   getTurnOrder() {
     return { mode: 'none' };
+  }
+
+  /**
+   * События правил от клиента. Пока одно: добавление d6 в Doom Pool за хитчи.
+   * Проверяем форму, включённость правила и границы, пишем запись мира.
+   */
+  handleClientEvent(payload) {
+    if (!payload || typeof payload !== 'object' || payload.type !== 'doomPool.addHitches') {
+      return [];
+    }
+
+    const amount = Math.trunc(Number(payload.amount));
+
+    if (!Number.isFinite(amount) || amount < 1 || amount > 30) {
+      return [];
+    }
+
+    const api = this.api;
+
+    if (!api) {
+      return [];
+    }
+
+    if (api.settings?.get?.(DOOM_POOL_SETTING_KEY) !== true) {
+      return [];
+    }
+
+    let current;
+
+    try {
+      current = api.records?.get?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID);
+    } catch {
+      current = undefined;
+    }
+
+    const pool = normalizeDoomPool(current);
+    const next = addHitchesToDoomPool(pool, amount);
+
+    try {
+      api.records?.set?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID, { dice: next }, 'all');
+    } catch {
+      // Запись не обязательна для самого броска — карточка уже ушла в чат.
+    }
+
+    return [];
   }
 
   /**
@@ -87,7 +160,7 @@ export class CortexPrimeSystem {
   }
 
   /**
-   * Значения по умолчанию для нового актёра (на случай запроса с сервера).
+   * Значения по умолчанию для нового актёра (базовый Cortex Prime).
    * @returns {Record<string, unknown>}
    */
   createDefaultActor() {

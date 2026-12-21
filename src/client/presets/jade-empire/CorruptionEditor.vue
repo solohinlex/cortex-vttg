@@ -1,10 +1,9 @@
 <script setup>
+import { DIE_STEPS, CORRUPTION_TYPES } from '../../../shared/index.js';
 /**
  * Порча и последствия: мутная ци, телесная и ментальная.
  * Кубик (или «нет»), признак долговременности и заметка.
  */
-import { DIE_STEPS } from '../../../rules.js';
-import { CORRUPTION_TYPES } from '../../../presets/jade-empire.js';
 
 const props = defineProps({
   modelValue: { type: Object, default: () => ({}) },

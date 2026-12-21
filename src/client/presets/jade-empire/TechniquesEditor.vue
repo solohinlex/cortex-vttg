@@ -3,7 +3,7 @@
  * Личные техники: именованный SFX, привязанный к трейту-основе.
  * На этапе M1 это поля и заметки, без автоматизации бросков.
  */
-import { DIE_STEPS } from '../../../rules.js';
+import { DIE_STEPS } from '../../../shared/index.js';
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },

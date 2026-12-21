@@ -1,16 +1,10 @@
 <script setup>
+import { DIE_STEPS, ELEMENTS, NOURISHES, OVERCOMES, createElementScheme } from '../../../shared/index.js';
 /**
  * Закрытый трейт-сет «Первоэлементы»: пять элементов, схема d10/d8/d6/d6/d4
  * и помощник циклов у-син (питание и превосходство).
  */
 import { computed } from 'vue';
-import { DIE_STEPS } from '../../../rules.js';
-import {
-  ELEMENTS,
-  NOURISHES,
-  OVERCOMES,
-  createElementScheme,
-} from '../../../presets/jade-empire.js';
 
 const props = defineProps({
   modelValue: { type: Object, default: () => ({}) },
