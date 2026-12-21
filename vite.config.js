@@ -24,6 +24,8 @@ const HOST_MODULES = [
   '@/stores/diceRollerStore',
   '@/stores/systemSettingsStore',
   '@/stores/systemRecordsStore',
+  '@/stores/systemSettingsStore',
+  '@/stores/worldCountersStore',
   '@/stores/worldStore',
 ];
 

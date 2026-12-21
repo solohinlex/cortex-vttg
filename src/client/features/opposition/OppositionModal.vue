@@ -17,12 +17,10 @@ import {
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING_KEY,
-  evaluateCortexSelection,
   normalizeDoomPool,
-  requiredTotalCount,
-  suggestRollSelection,
 } from '../../../shared/index.js';
 import { getSystemApi } from '../../systemApi.js';
+import { useRollSelection } from '../../composables/useRollSelection.js';
 import ManualDiceEditor from '../../components/ManualDiceEditor.vue';
 
 const props = defineProps({
@@ -60,8 +58,6 @@ const activeRawRollData = ref(null);
 const activeTarget = ref(null);
 const activeOppositionActorId = ref(null);
 const rolledDice = ref([]);
-const totalKeys = ref([]);
-const effectKey = ref(null);
 
 const doomEnabled = computed(() => settingsStore.getValue(DOOM_POOL_SETTING_KEY) === true);
 const doomRecord = computed(() => recordsStore.getRecord(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID));
@@ -98,8 +94,7 @@ function resetState() {
   activeTarget.value = null;
   activeOppositionActorId.value = null;
   rolledDice.value = [];
-  totalKeys.value = [];
-  effectKey.value = null;
+  clearSelection();
 }
 
 watch(
@@ -213,13 +208,26 @@ const poolDice = computed(() => {
 
 const parseFormula = computed(() => buildPoolFormula(poolDice.value));
 const canRoll = computed(() => poolDice.value.length > 0 && !rolling.value);
-const usableCount = computed(() => rolledDice.value.filter((entry) => !entry.hitch).length);
-const requiredTotal = computed(() => requiredTotalCount(usableCount.value, false));
-const selectionResult = computed(() => evaluateCortexSelection(rolledDice.value, {
-  totalKeys: totalKeys.value,
-  effectKey: effectKey.value,
-  third: false,
-}));
+const {
+  usableCount,
+  selectionResult,
+  isInTotal,
+  isEffectKey,
+  totalDisabled,
+  effectDisabled,
+  toggleTotal,
+  toggleEffect,
+  clearSelection,
+  applySuggestion,
+} = useRollSelection({
+  rolled: rolledDice,
+  locked: done,
+  onChange: () => {
+    error.value = '';
+  },
+});
+
+const isEffect = isEffectKey;
 
 const comparison = computed(() => {
   if (activeTarget.value === null || !selectionResult.value.valid) {
@@ -235,81 +243,6 @@ const comparison = computed(() => {
       : `Оппозиция не выше ${activeTarget.value} — действие успешно`,
   };
 });
-
-function isInTotal(key) {
-  return totalKeys.value.includes(key);
-}
-
-function isEffect(key) {
-  return effectKey.value === key;
-}
-
-function totalDisabled(entry) {
-  if (phase.value !== 'result' || done.value || entry.hitch || usableCount.value < 3) {
-    return true;
-  }
-
-  if (isInTotal(entry.key)) {
-    return false;
-  }
-
-  return totalKeys.value.length >= requiredTotal.value;
-}
-
-function effectDisabled(entry) {
-  if (phase.value !== 'result' || done.value || entry.hitch || usableCount.value < 3) {
-    return true;
-  }
-
-  if (isEffect(entry.key)) {
-    return false;
-  }
-
-  return isInTotal(entry.key);
-}
-
-function toggleTotal(entry) {
-  if (totalDisabled(entry)) {
-    return;
-  }
-
-  error.value = '';
-
-  if (isInTotal(entry.key)) {
-    totalKeys.value = totalKeys.value.filter((key) => key !== entry.key);
-
-    return;
-  }
-
-  if (effectKey.value === entry.key) {
-    effectKey.value = null;
-  }
-
-  totalKeys.value = [...totalKeys.value, entry.key];
-}
-
-function toggleEffect(entry) {
-  if (effectDisabled(entry)) {
-    return;
-  }
-
-  error.value = '';
-
-  if (isEffect(entry.key)) {
-    effectKey.value = null;
-
-    return;
-  }
-
-  effectKey.value = entry.key;
-}
-
-function applySuggestion() {
-  const suggestion = suggestRollSelection(rolledDice.value, { third: false });
-
-  totalKeys.value = suggestion.totalKeys;
-  effectKey.value = suggestion.effectKey;
-}
 
 async function rollPool() {
   if (!canRoll.value) {
@@ -357,10 +290,8 @@ async function rollPool() {
     }
 
     rolledDice.value = rolled;
-    const suggestion = suggestRollSelection(rolled, { third: false });
-
-    totalKeys.value = suggestion.totalKeys;
-    effectKey.value = suggestion.effectKey;
+    clearSelection();
+    applySuggestion();
     phase.value = 'result';
   } catch (rollError) {
     error.value = rollError instanceof Error ? rollError.message : 'Не удалось бросить пул';

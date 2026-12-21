@@ -7,14 +7,13 @@
  */
 
 import {
-  addHitchesToDoomPool,
+  applyDoomPoolHitches,
   createDefaultActorTemplate,
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING,
   DOOM_POOL_SETTING_KEY,
   normalizeActorSystem,
-  normalizeDoomPool,
 } from './rules.js';
 
 export class CortexPrimeSystem {
@@ -22,7 +21,7 @@ export class CortexPrimeSystem {
 
   name = 'Cortex Prime';
 
-  version = '0.1.0';
+  version = '0.2.0';
 
   api = null;
 
@@ -43,6 +42,25 @@ export class CortexPrimeSystem {
   }
 
   /**
+   * Мировые счётчики: резервный ресурс мастера для НПЦ, когда Doom Pool
+   * выключен. Скрыт от игроков, меняет только мастер.
+   */
+  getWorldCounters() {
+    return [
+      {
+        ownerId: this.id,
+        key: 'gmPlotPoints',
+        label: 'ОС мастера',
+        icon: 'tabler:star',
+        value: 0,
+        min: 0,
+        visibility: 'gm',
+        editors: 'gm',
+      },
+    ];
+  }
+
+  /**
    * В Cortex Prime нет фиксированной очереди по инициативе: ход передаётся
    * по договорённости или по обстановке.
    */
@@ -59,19 +77,9 @@ export class CortexPrimeSystem {
       return [];
     }
 
-    const amount = Math.trunc(Number(payload.amount));
-
-    if (!Number.isFinite(amount) || amount < 1 || amount > 30) {
-      return [];
-    }
-
     const api = this.api;
 
-    if (!api) {
-      return [];
-    }
-
-    if (api.settings?.get?.(DOOM_POOL_SETTING_KEY) !== true) {
+    if (!api || api.settings?.get?.(DOOM_POOL_SETTING_KEY) !== true) {
       return [];
     }
 
@@ -83,11 +91,14 @@ export class CortexPrimeSystem {
       current = undefined;
     }
 
-    const pool = normalizeDoomPool(current);
-    const next = addHitchesToDoomPool(pool, amount);
+    const applied = applyDoomPoolHitches(current, payload.amount);
+
+    if (!applied) {
+      return [];
+    }
 
     try {
-      api.records?.set?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID, { dice: next }, 'all');
+      api.records?.set?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID, { dice: applied.dice }, 'all');
     } catch {
       // Запись не обязательна для самого броска — карточка уже ушла в чат.
     }

@@ -366,7 +366,7 @@ async function save() {
               </div>
 
               <div class="cortex-sheet__grid">
-                <div class="cortex-sheet__row">
+                <div v-if="!system.isNpc" class="cortex-sheet__row">
                   <label class="cortex-sheet__label" for="cortex-actor-pp">Очки сюжета (ОС)</label>
                   <UInputNumber
                     id="cortex-actor-pp"
@@ -375,9 +375,16 @@ async function save() {
                     :step="1"
                   />
                 </div>
+                <div v-else class="cortex-sheet__row">
+                  <span class="cortex-sheet__label">Ресурс</span>
+                  <span class="cortex-sheet__value">НПЦ: Doom Pool / ОС мастера</span>
+                </div>
                 <div class="cortex-sheet__row">
                   <span class="cortex-sheet__label">Текущий пресет</span>
-                  <span class="cortex-sheet__value">{{ preset.label }}</span>
+                  <span class="cortex-sheet__value">
+                    {{ preset.label }}
+                    <span v-if="system.isNpc" class="cortex-chip cortex-chip--npc">НПЦ</span>
+                  </span>
                 </div>
               </div>
             </div>

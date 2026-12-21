@@ -438,3 +438,15 @@
     width: 100%;
   }
 }
+
+.cortex-chip--npc {
+  color: var(--ui-error, #e5484d);
+  background: color-mix(in srgb, var(--ui-error, #e5484d) 14%, transparent);
+  font-weight: 600;
+}
+
+.cortex-trait-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

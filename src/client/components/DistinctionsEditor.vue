@@ -1,10 +1,9 @@
 <script setup>
 /**
- * Универсальный редактор Отличий Cortex Prime (3 записи: подпись + кубик).
- * Используется и базовым пресетом, и пресетом «Нефритовая Империя».
+ * Универсальный редактор Отличий Cortex Prime (3 записи: только подпись).
+ *
+ * Кубик выбирается при броске: d8 — помогает, d4 — мешает и даёт +1 ОС.
  */
-import { DIE_STEPS } from '../../../rules.js';
-
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
 });
@@ -23,7 +22,7 @@ function updateRow(index, patch) {
   <div class="cortex-section">
     <div class="cortex-section__head">
       <h3 class="cortex-section__title">Отличия</h3>
-      <span class="cortex-section__hint">d8 — помогает, d4 — мешает (+1 ОС)</span>
+      <span class="cortex-section__hint">при броске: d8 помогает · d4 мешает (+1 ОС)</span>
     </div>
     <div v-for="(distinction, index) in modelValue" :key="distinction.id" class="cortex-row">
       <div class="cortex-row__grow">
@@ -35,14 +34,7 @@ function updateRow(index, patch) {
         />
       </div>
       <div class="cortex-row__fixed">
-        <select
-          class="cortex-select"
-          :value="distinction.die"
-          :aria-label="`Кубик отличия ${index + 1}`"
-          @change="updateRow(index, { die: $event.target.value })"
-        >
-          <option v-for="die in DIE_STEPS" :key="die" :value="die">{{ die }}</option>
-        </select>
+        <span class="cortex-chip">d8 / d4</span>
       </div>
     </div>
   </div>

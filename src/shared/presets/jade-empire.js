@@ -119,6 +119,7 @@ export function createJadeEmpireDefaults() {
   return {
     preset: PRESET_ID,
     plotPoints: 1,
+    isNpc: false,
     path: 'minor',
     step: 'mortal',
     stepTrack: 0,
@@ -190,6 +191,7 @@ export function normalizeJadeSystem(data) {
     ...source,
     preset: PRESET_ID,
     plotPoints: normalizePlotPoints(source.plotPoints, defaults.plotPoints),
+    isNpc: Boolean(source.isNpc),
     path: typeof source.path === 'string' ? source.path : defaults.path,
     step: typeof source.step === 'string' ? source.step : defaults.step,
     stepTrack: Number.isFinite(Number(source.stepTrack))
@@ -280,7 +282,7 @@ export function buildJadeTraitSets(system) {
     sets.push({
       id: 'distinctions',
       label: 'Отличия',
-      kind: 'closed',
+      kind: 'distinctions',
       traits: distinctions.map((item, index) => {
         const entry = item && typeof item === 'object' ? item : {};
 
@@ -289,7 +291,7 @@ export function buildJadeTraitSets(system) {
           label: typeof entry.label === 'string' && entry.label.trim()
             ? entry.label.trim()
             : `Отличие ${index + 1}`,
-          die: isDie(entry.die) ? entry.die : 'd8',
+          die: 'd8',
         };
       }),
     });

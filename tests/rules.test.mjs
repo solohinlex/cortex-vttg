@@ -306,12 +306,29 @@ test('изменение ОС по итогам броска', () => {
     spent: 0,
     gained: 0,
     delta: 0,
+    hitches: 0,
+    hinder: 0,
   });
   assert.deepEqual(computePlotPointChange({ spentBefore: 2, third: true, hitches: 1 }), {
     spent: 3,
     gained: 1,
     delta: -2,
+    hitches: 1,
+    hinder: 0,
   });
+  assert.deepEqual(
+    computePlotPointChange({ spentBefore: 1, third: false, hitches: 1, hinder: 2 }),
+    { spent: 1, gained: 3, delta: 2, hitches: 1, hinder: 2 },
+  );
+});
+
+test('НПЦ: признак сохраняется в нормализации обоих пресетов', () => {
+  const jade = normalizeActorSystem({ preset: 'jade-empire', isNpc: true });
+  const base = normalizeActorSystem({ preset: 'custom', isNpc: true });
+
+  assert.equal(jade.isNpc, true);
+  assert.equal(base.isNpc, true);
+  assert.equal(normalizeActorSystem({ preset: 'custom' }).isNpc, false);
 });
 
 test('пресеты: базовый по умолчанию, Jade Empire опционален', () => {

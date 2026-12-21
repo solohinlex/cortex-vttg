@@ -42,6 +42,7 @@ const avatar = ref('');
 const tokenImageUrl = ref('');
 const showName = ref(false);
 const isPublic = ref(false);
+const isNpc = ref(false);
 const selectedOwnerIds = ref([]);
 const avatarBrowserOpen = ref(false);
 const tokenBrowserOpen = ref(false);
@@ -114,6 +115,7 @@ function initForm() {
     : avatar.value;
   showName.value = Boolean(data?.token?.showName);
   isPublic.value = Boolean(data?.isPublic);
+  isNpc.value = Boolean(data?.system?.isNpc);
   selectedOwnerIds.value = Array.isArray(data?.ownerIds)
     ? [...data.ownerIds]
     : data?.ownerId
@@ -230,6 +232,10 @@ async function save() {
     if (isGm.value) {
       draft.ownerIds = [...selectedOwnerIds.value];
       draft.isPublic = Boolean(isPublic.value);
+      draft.system = {
+        ...(draft.system ?? {}),
+        isNpc: Boolean(isNpc.value),
+      };
     }
 
     if (draft.avatar === undefined) {
@@ -252,7 +258,7 @@ async function save() {
     props.onSave?.({
       avatar: draft.avatar,
       token: draft.token,
-      ...(isGm.value ? { ownerIds: draft.ownerIds, isPublic: draft.isPublic } : {}),
+      ...(isGm.value ? { ownerIds: draft.ownerIds, isPublic: draft.isPublic, system: draft.system } : {}),
     });
     emit('save', draft);
     emit('update:open', false);
@@ -429,6 +435,14 @@ function close() {
                 @change="isPublic = $event.target.checked"
               />
               Публичный персонаж
+            </label>
+            <label class="cortex-checkbox">
+              <input
+                type="checkbox"
+                :checked="isNpc"
+                @change="isNpc = $event.target.checked"
+              />
+              НПЦ (ресурс мастера вместо личных ОС)
             </label>
           </div>
 

@@ -64,6 +64,30 @@ export function addHitchesToDoomPool(pool, hitches) {
 }
 
 /**
+ * Применяет событие «хитчи игрока» к текущему значению записи Doom Pool.
+ * Проверяет границы количества хитчей за одно событие и возвращает новое
+ * значение записи либо `null`, если событие негодно.
+ *
+ * @param {unknown} currentValue текущее значение записи (массив или `{ dice }`)
+ * @param {unknown} amount число хитчей
+ * @returns {{ dice: string[], added: number } | null}
+ */
+export function applyDoomPoolHitches(currentValue, amount) {
+  const count = Math.trunc(Number(amount));
+
+  if (!Number.isFinite(count) || count < 1 || count > 30) {
+    return null;
+  }
+
+  const pool = normalizeDoomPool(currentValue);
+
+  return {
+    dice: addHitchesToDoomPool(pool, count),
+    added: count,
+  };
+}
+
+/**
  * Добавляет один кубик в пул.
  * @param {string[]} pool
  * @param {string} [die]

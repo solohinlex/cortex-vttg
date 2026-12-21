@@ -41,6 +41,7 @@ export function createBaseDefaults() {
   return {
     preset: BASE_PRESET_ID,
     plotPoints: 1,
+    isNpc: false,
     distinctions: normalizeDistinctions(),
     customSets: [],
     notes: '',
@@ -60,6 +61,7 @@ export function normalizeBaseSystem(data) {
     ...source,
     preset: BASE_PRESET_ID,
     plotPoints: normalizePlotPoints(source.plotPoints, createBaseDefaults().plotPoints),
+    isNpc: Boolean(source.isNpc),
     distinctions: normalizeDistinctions(source.distinctions),
     customSets: normalizeCustomSets(source.customSets),
     notes: typeof source.notes === 'string' ? source.notes : '',
@@ -78,13 +80,13 @@ export function buildBaseTraitSets(system) {
   sets.push({
     id: 'distinctions',
     label: 'Отличия',
-    kind: 'closed',
+    kind: 'distinctions',
     traits: distinctions.map((entry, index) => ({
       id: typeof entry.id === 'string' && entry.id ? entry.id : `distinction-${index + 1}`,
       label: typeof entry.label === 'string' && entry.label.trim()
         ? entry.label.trim()
         : `Отличие ${index + 1}`,
-      die: isDie(entry.die) ? entry.die : 'd8',
+      die: 'd8',
     })),
   });
 

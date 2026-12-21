@@ -519,8 +519,9 @@ export function computePlotPointChange(input = {}) {
   const spentBefore = Math.max(0, Math.trunc(Number(input.spentBefore) || 0));
   const third = Boolean(input.third);
   const hitches = Math.max(0, Math.trunc(Number(input.hitches) || 0));
+  const hinder = Math.max(0, Math.trunc(Number(input.hinder) || 0));
   const spent = spentBefore + (third ? 1 : 0);
-  const gained = hitches;
+  const gained = hitches + hinder;
 
-  return { spent, gained, delta: gained - spent };
+  return { spent, gained, delta: gained - spent, hitches, hinder };
 }
