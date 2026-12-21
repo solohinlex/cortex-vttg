@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PLAYER_HITCHES_KIND,
+  PLAYER_HITCHES_UNDONE_KIND,
+  parseHitchPayload,
+  patchHitchBlocks,
+  patchHitchContent,
+  removeDoomD6,
+} from '../src/client/features/rolls/hitchPayload.js';
+
+test('хитчи: виды дополнений и разбор payload', () => {
+  assert.equal(PLAYER_HITCHES_KIND, 'cortex-prime:player-hitches');
+  assert.equal(PLAYER_HITCHES_UNDONE_KIND, 'cortex-prime:player-hitches-undone');
+
+  assert.deepEqual(parseHitchPayload('{"hitches":2}'), { hitches: 2 });
+  assert.deepEqual(parseHitchPayload({ hitches: 1 }), { hitches: 1 });
+  assert.equal(parseHitchPayload(''), null);
+  assert.equal(parseHitchPayload('not json'), null);
+  assert.equal(parseHitchPayload('[]'), null);
+  assert.equal(parseHitchPayload(null), null);
+});
+
+test('хитчи: удаление d6 из Doom Pool', () => {
+  assert.deepEqual(removeDoomD6(['d8', 'd6', 'd6', 'd10'], 2), ['d8', 'd10']);
+  assert.deepEqual(removeDoomD6(['d8', 'd6', 'd10'], 2), ['d8', 'd10']);
+  assert.deepEqual(removeDoomD6(['d8', 'd10'], 1), ['d8', 'd10']);
+  assert.deepEqual(removeDoomD6(['d6', 'd6'], 0), ['d6', 'd6']);
+  assert.deepEqual(removeDoomD6([], 3), []);
+});
+
+test('хитчи: правка блоков карточки после отмены мастером', () => {
+  const original = [
+    {
+      icon: 'tabler:dice',
+      badge: { label: 'Сумма 12 · эффект d8', accent: 'warning' },
+      rows: [
+        { icon: 'tabler:sum', name: 'Сумма', value: '12', accent: 'success' },
+        { icon: 'tabler:alert-triangle', name: 'Хитчи', value: '2', detail: 'x', accent: 'warning' },
+        { icon: 'tabler:adjustments', name: 'Очки сюжета', value: '+2', detail: 'y', accent: 'success' },
+      ],
+    },
+  ];
+  const patched = patchHitchBlocks(original, {
+    hitches: 2,
+    spent: 1,
+    hinder: 0,
+  });
+
+  assert.notEqual(patched, original);
+  assert.equal(original[0].rows[1].value, '2');
+  assert.equal(original[0].rows[2].value, '+2');
+  assert.equal(original[0].badge.accent, 'warning');
+
+  const hitchRow = patched[0].rows[1];
+  const ppRow = patched[0].rows[2];
+
+  assert.equal(hitchRow.value, '0');
+  assert.match(hitchRow.detail, /не использованы мастером \(было 2\)/);
+  assert.equal(hitchRow.accent, 'neutral');
+  assert.equal(ppRow.value, '-1');
+  assert.match(ppRow.detail, /потрачено 1, получено 0/);
+  assert.equal(ppRow.accent, 'warning');
+  assert.equal(patched[0].badge.accent, 'success');
+  assert.equal(patched[0].rows[0].value, '12');
+
+  const positive = patchHitchBlocks(
+    [{ rows: [{ name: 'Очки сюжета', value: '+2', accent: 'success' }] }],
+    { hitches: 2, spent: 0, hinder: 1 },
+  );
+
+  assert.equal(positive[0].rows[0].value, '+1');
+  assert.equal(positive[0].rows[0].accent, 'success');
+  assert.deepEqual(patchHitchBlocks(null, { hitches: 1 }), []);
+});
+
+test('хитчи: правка текста карточки после отмены мастером', () => {
+  const content = 'Герой: сумма 12, эффект d8 · хитчи: 2 (+2 ОС, +2d6 в Doom Pool) · Отличия d4: +1 ОС';
+  const patched = patchHitchContent(content, { hitches: 2 });
+
+  assert.match(patched, /· хитчи: 0 \(не использованы; было 2\)/);
+  assert.match(patched, /Отличия d4: \+1 ОС/);
+  assert.equal(patchHitchContent(content, { hitches: 1 }).includes('хитчи: 0'), true);
+  assert.equal(patchHitchContent(null, { hitches: 2 }), null);
+});

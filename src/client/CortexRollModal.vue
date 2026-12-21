@@ -14,28 +14,35 @@ import { useDiceRollerStore } from '@/stores/diceRollerStore';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import { useWorldCountersStore } from '@/stores/worldCountersStore';
+import { useWorldStore } from '@/stores/worldStore';
 import {
   DEFAULT_DOOM_POOL,
   DIE_STEPS,
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING_KEY,
+  SCENE_TRAITS_OWNER_ID,
+  WORLD_PRESET_OWNER_ID,
+  WORLD_RECORD_SCOPE,
   addHitchesToDoomPool,
+  readWorldPresetFromRecord,
   buildPoolDice,
   buildPoolFormula,
-  collectOppositionTraits,
+  buildSceneRecordScope,
+  buildSceneTraitPoolEntries,
   collectTraitSets,
   computePlotPointChange,
-  dieSides,
   distributeRolledDice,
   formatDoomPool,
   normalizeDoomPool,
+  normalizeSceneTraits,
   poolPlotPointCost,
 } from '../../rules.js';
 import { useRollSelection } from './composables/useRollSelection.js';
 import { SYSTEM_ID } from './consts.js';
 import { getSystemApi } from './systemApi.js';
 import ManualDiceEditor from './components/ManualDiceEditor.vue';
+import { PLAYER_HITCHES_KIND } from './features/rolls/hitchPayload.js';
 
 const props = defineProps({
   open: Boolean,
@@ -49,6 +56,7 @@ const diceRollerStore = useDiceRollerStore();
 const settingsStore = useSystemSettingsStore();
 const recordsStore = useSystemRecordsStore();
 const countersStore = useWorldCountersStore();
+const worldStore = useWorldStore();
 
 const GM_POINTS_COUNTER_ID = `${SYSTEM_ID}:gmPlotPoints`;
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
@@ -60,6 +68,7 @@ const done = ref(false);
 const error = ref('');
 const status = ref('');
 const selectedBySet = ref({});
+const selectedSceneTraits = ref([]);
 const hinderedTraits = ref([]);
 const doomSpendIndexes = ref([]);
 const manual = reactive({
@@ -86,10 +95,13 @@ const {
   selectionResult,
   isInTotal,
   isEffectKey,
+  isActiveHitch,
   totalDisabled,
   effectDisabled,
+  hitchToggleDisabled,
   toggleTotal,
   toggleEffect,
+  toggleHitch,
   clearSelection,
   applySuggestion,
 } = useRollSelection({
@@ -101,8 +113,6 @@ const {
   },
 });
 
-const currentUsableCount = usableCount;
-
 function resetState() {
   phase.value = 'build';
   rolling.value = false;
@@ -110,6 +120,7 @@ function resetState() {
   error.value = '';
   status.value = '';
   selectedBySet.value = {};
+  selectedSceneTraits.value = [];
   hinderedTraits.value = [];
   doomSpendIndexes.value = [];
   manual.assets = [];
@@ -155,7 +166,9 @@ const isNpc = computed(() => Boolean(system.value.isNpc));
 const npcUsesDoomPool = computed(() => isNpc.value && doomPoolEnabled.value);
 const npcUsesGmPoints = computed(() => isNpc.value && !doomPoolEnabled.value);
 
-const traitSets = computed(() => collectTraitSets(system.value));
+const worldRecordValue = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
+const worldPreset = computed(() => readWorldPresetFromRecord(worldRecordValue.value));
+const traitSets = computed(() => collectTraitSets(system.value, { worldPreset: worldPreset.value }));
 const distinctionSet = computed(() => traitSets.value.find((set) => set.id === 'distinctions') ?? null);
 
 const gmCounter = computed(() => countersStore.findCounter(SYSTEM_ID, 'gmPlotPoints'));
@@ -173,6 +186,41 @@ const doomPoolDice = computed(() => {
 const doomSpendDice = computed(() => doomSpendIndexes.value
   .map((index) => doomPoolDice.value[index])
   .filter(Boolean));
+
+const sceneScope = computed(() => buildSceneRecordScope(worldStore.currentScene?.id ?? null));
+const sceneTraits = computed(() => {
+  if (!sceneScope.value) {
+    return [];
+  }
+
+  return normalizeSceneTraits(
+    recordsStore.getRecord(sceneScope.value, SCENE_TRAITS_OWNER_ID),
+  ).traits;
+});
+
+watch(
+  sceneTraits,
+  (traits) => {
+    const ids = new Set(traits.map((trait) => trait.id));
+
+    selectedSceneTraits.value = selectedSceneTraits.value.filter((id) => ids.has(id));
+  },
+  { deep: true },
+);
+
+function isSceneTraitSelected(traitId) {
+  return selectedSceneTraits.value.includes(traitId);
+}
+
+function toggleSceneTrait(traitId) {
+  if (phase.value !== 'build') {
+    return;
+  }
+
+  selectedSceneTraits.value = selectedSceneTraits.value.includes(traitId)
+    ? selectedSceneTraits.value.filter((id) => id !== traitId)
+    : [...selectedSceneTraits.value, traitId];
+}
 
 function isHindered(set, trait) {
   return hinderedTraits.value.includes(`${set.id}:${trait.id}`);
@@ -209,8 +257,14 @@ const selectedPool = computed(() => {
     helps: manual.helps,
   });
 
+  const sceneEntries = buildSceneTraitPoolEntries(
+    { traits: sceneTraits.value },
+    selectedSceneTraits.value,
+  );
+  const withScene = [...base, ...sceneEntries];
+
   if (!npcUsesDoomPool.value) {
-    return base;
+    return withScene;
   }
 
   const doomEntries = doomSpendDice.value.map((die, index) => ({
@@ -222,7 +276,7 @@ const selectedPool = computed(() => {
     ppCost: 0,
   }));
 
-  return [...base, ...doomEntries];
+  return [...withScene, ...doomEntries];
 });
 
 const spentBefore = computed(() => {
@@ -287,6 +341,38 @@ const canRoll = computed(() => {
   return availablePlotPoints.value >= 0;
 });
 
+/** Доступно ОС/ОС мастера для третьего кубика в сумму (до его покупки). */
+const availableForThird = computed(() => (
+  (isNpc.value ? gmPoints.value : startPlotPoints.value) - activeSpentBefore.value
+));
+
+const thirdDisabled = computed(() => (
+  phase.value !== 'result'
+  || done.value
+  || usableCount.value < 3
+  || availableForThird.value < 1
+));
+
+const ppPreview = computed(() => computePlotPointChange({
+  spentBefore: activeSpentBefore.value,
+  third: thirdTotal.value,
+  hitches: selectionResult.value.hitches,
+  hinder: activeHinderGain.value,
+}));
+
+const npcGmSpentTotal = computed(() => (
+  activeSpentBefore.value + (thirdTotal.value ? 1 : 0)
+));
+
+const npcGmPointsAfter = computed(() => (
+  gmPoints.value - npcGmSpentTotal.value + activeHinderGain.value
+));
+
+/** Итоговая сумма: выбранные кубики плюс третий кубик из Doom Pool (если брошен). */
+const effectiveTotal = computed(() => (
+  selectionResult.value.total + (thirdDoomRoll.value?.value ?? 0)
+));
+
 const hinderedSelectedCount = computed(() => {
   if (!distinctionSet.value) {
     return 0;
@@ -298,8 +384,6 @@ const hinderedSelectedCount = computed(() => {
     (trait) => selected.includes(trait.id) && isHindered(distinctionSet.value, trait),
   ).length;
 });
-
-const angryRelations = computed(() => collectOppositionTraits(system.value));
 
 function isTraitSelected(setId, traitId) {
   return (selectedBySet.value[setId] ?? []).includes(traitId);
@@ -394,21 +478,59 @@ function toggleThird(event) {
   applySuggestion();
 }
 
+function selectThirdDoom(event) {
+  if (phase.value !== 'result' || done.value) {
+    return;
+  }
+
+  error.value = '';
+
+  const index = Number(event.target.value);
+
+  if (!Number.isInteger(index) || index < 0 || index >= activeDoomRemaining.value.length) {
+    thirdDoomIndex.value = -1;
+    thirdDoomDie.value = null;
+    thirdDoomRoll.value = null;
+
+    return;
+  }
+
+  const die = activeDoomRemaining.value[index];
+
+  try {
+    const raw = diceRollerStore.parseAndRoll(buildPoolFormula([die]));
+
+    if (!raw) {
+      throw new Error('Роллер не вернул результат броска');
+    }
+
+    const [rolled] = distributeRolledDice(
+      [{ key: 'third-doom', die, label: 'Doom Pool', kind: 'doom', ppCost: 0 }],
+      raw,
+    );
+
+    if (!rolled) {
+      throw new Error('Роллер не вернул значение кубика Doom Pool');
+    }
+
+    thirdDoomIndex.value = index;
+    thirdDoomDie.value = die;
+    thirdDoomRoll.value = { die, value: rolled.value };
+  } catch (reason) {
+    thirdDoomIndex.value = -1;
+    thirdDoomDie.value = null;
+    thirdDoomRoll.value = null;
+    error.value = reason instanceof Error ? reason.message : 'Не удалось бросить кубик Doom Pool';
+  }
+}
+
 function buildOpposition(fromManual) {
-  const relations = collectOppositionTraits(snapshot.value?.system).map((trait) => ({
-    key: `relation:${trait.id}`,
-    label: trait.label,
-    die: trait.die,
-    source: 'Отношение',
-  }));
-  const complications = (fromManual ?? []).map((row, index) => ({
+  return (fromManual ?? []).map((row, index) => ({
     key: `complication:${row.id ?? index}`,
     label: row.label?.trim() || 'Осложнение',
     die: DIE_STEPS.includes(row.die) ? row.die : 'd6',
     source: 'Осложнение',
   }));
-
-  return [...relations, ...complications];
 }
 
 function subtractDice(pool, toRemove) {
@@ -546,15 +668,19 @@ function buildChatMessage(result, ppChange, ppNote) {
   ];
 
   if (result.hitches > 0) {
+    const ignoredNote = result.ignoredHitches > 0
+      ? `; не использовано: ${result.ignoredHitches}`
+      : '';
+
     rows.push({
       icon: 'tabler:alert-triangle',
       name: isNpcActor ? 'Возможности' : 'Хитчи',
       value: String(result.hitches),
-      detail: isNpcActor
+      detail: (isNpcActor
         ? '1 у НПЦ/мастера — возможность; мастер применяет вручную'
         : doomPoolEnabled.value
           ? `+${result.hitches} ОС игроку; +${result.hitches}d6 в Doom Pool`
-          : `+${result.hitches} ОС игроку`,
+          : `+${result.hitches} ОС игроку`) + ignoredNote,
       accent: 'warning',
     });
   }
@@ -649,7 +775,7 @@ function buildChatMessage(result, ppChange, ppNote) {
 
   // Карточка отправляется текстом с блоками, без rollData: иначе ChatStore
   // заново прокрутит 3D-кубики по сообщению (второй раз после анимации в окне).
-  getSystemApi().chat().sendMessage(label, 'text', undefined, undefined, options);
+  return getSystemApi().chat().sendMessage(label, 'text', undefined, undefined, options);
 }
 
 async function confirmRoll() {
@@ -672,6 +798,8 @@ async function confirmRoll() {
     const isNpcActor = isNpc.value;
     let ppChange = { spent: 0, gained: 0, delta: 0, hitches: 0, hinder: 0 };
     let ppNote = '';
+    let playerPpHitchesApplied = 0;
+    let playerDoomAdded = 0;
 
     if (!isNpcActor) {
       ppChange = computePlotPointChange({
@@ -700,11 +828,14 @@ async function confirmRoll() {
 
         if (outcome?.ok) {
           ppNote = `ОС: ${currentPlotPoints} → ${nextActor.system.plotPoints}`;
+          playerPpHitchesApplied = ppChange.hitches;
         } else {
           ppNote = `ОС не обновлены${outcome?.reason ? `: ${outcome.reason}` : ''}`;
         }
       } else if (ppChange.delta !== 0) {
         ppNote = 'ОС не обновлены: нет актёра';
+      } else {
+        playerPpHitchesApplied = ppChange.hitches;
       }
     } else if (npcUsesDoomPool.value) {
       const spentDice = [...activeDoomSpent.value];
@@ -719,10 +850,12 @@ async function confirmRoll() {
         try {
           const remaining = subtractDice(doomPoolDice.value, spentDice);
           const nextDice = addHitchesToDoomPool(remaining, rewardDice);
+          const currentRecord = recordsStore.getRecord(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID);
+          const existing = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
           const outcome = recordsStore.setRecord(
             DOOM_POOL_SCOPE,
             DOOM_POOL_OWNER_ID,
-            { dice: nextDice },
+            { ...existing, dice: nextDice },
             'all',
           );
 
@@ -771,14 +904,41 @@ async function confirmRoll() {
       }
     }
 
-    buildChatMessage(result, ppChange, ppNote);
+    const messageId = buildChatMessage(result, ppChange, ppNote);
 
     if (!isNpcActor && doomPoolEnabled.value && result.hitches > 0 && props.socket) {
+      playerDoomAdded = result.hitches;
       props.socket.emit('system:client-event', {
         type: 'doomPool.addHitches',
         amount: result.hitches,
         actorId: snapshot.value?.id ?? null,
       });
+    }
+
+    if (!isNpcActor && result.hitches > 0 && messageId) {
+      try {
+        const payload = {
+          actorId: snapshot.value?.id ?? props.actor?.id ?? null,
+          hitches: result.hitches,
+          ppSubtract: playerPpHitchesApplied,
+          doomRemove: playerDoomAdded,
+          spent: ppChange.spent,
+          hinder: ppChange.hinder,
+        };
+
+        getSystemApi().chat().appendToMessage?.(
+          messageId,
+          `Хитчи: ${result.hitches}`,
+          'text',
+          undefined,
+          {
+            kind: PLAYER_HITCHES_KIND,
+            payload: JSON.stringify(payload),
+          },
+        );
+      } catch (appendError) {
+        console.warn('[cortex-prime] не удалось добавить действие отмены хитчей:', appendError);
+      }
     }
 
     done.value = true;
@@ -917,6 +1077,28 @@ function close() {
             </div>
           </div>
 
+          <div v-if="sceneTraits.length > 0" class="cortex-section">
+            <div class="cortex-section__head">
+              <h3 class="cortex-section__title">Трейты сцены</h3>
+              <span class="cortex-section__hint">бесплатно, кубики идут в пул</span>
+            </div>
+            <div class="cortex-trait-grid">
+              <button
+                v-for="trait in sceneTraits"
+                :key="trait.id"
+                type="button"
+                class="cortex-trait-chip"
+                :class="{ 'cortex-trait-chip--selected': isSceneTraitSelected(trait.id) }"
+                @click.left.exact.prevent="toggleSceneTrait(trait.id)"
+              >
+                <span class="cortex-die-badge">
+                  {{ trait.count > 1 ? `${trait.count}${trait.die}` : trait.die }}
+                </span>
+                <span>{{ trait.label }}</span>
+              </button>
+            </div>
+          </div>
+
           <div v-if="npcUsesDoomPool" class="cortex-section">
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Кубики Doom Pool в пул</h3>
@@ -970,12 +1152,6 @@ function close() {
             add-label="Добавить осложнение"
           />
 
-          <div v-if="angryRelations.length > 0" class="cortex-section__hint">
-            Отношения со знаком «злится» уйдут в оппозицию:
-            <span v-for="trait in angryRelations" :key="trait.id" class="cortex-chip">
-              {{ trait.die }} {{ trait.label }}
-            </span>
-          </div>
         </template>
 
         <!-- Шаг 2: результат и выбор кубиков -->
@@ -991,7 +1167,7 @@ function close() {
                 :key="entry.key"
                 class="cortex-roll-die"
                 :class="{
-                  'cortex-roll-die--hitch': entry.hitch,
+                  'cortex-roll-die--hitch': isActiveHitch(entry),
                   'cortex-roll-die--total': isInTotal(entry.key),
                   'cortex-roll-die--effect': isEffectKey(entry.key),
                 }"
@@ -1001,33 +1177,44 @@ function close() {
                   <strong class="cortex-roll-die__value">{{ entry.value }}</strong>
                 </div>
                 <div class="cortex-roll-die__label">{{ entry.label }}</div>
-                <div v-if="entry.hitch" class="cortex-section__hint">
-                  {{ isNpc ? 'возможность' : 'хитч' }}
-                </div>
-                <div v-else-if="currentUsableCount >= 3" class="cortex-roll-die__roles">
+                <div class="cortex-roll-die__roles">
                   <button
+                    v-if="entry.hitch || isActiveHitch(entry) || !(isInTotal(entry.key) || isEffectKey(entry.key))"
                     type="button"
                     class="cortex-role-btn"
-                    :class="{ 'cortex-role-btn--active': isInTotal(entry.key) }"
-                    :disabled="totalDisabled(entry)"
-                    @click.left.exact.prevent="toggleTotal(entry)"
+                    :class="{ 'cortex-role-btn--active': isActiveHitch(entry) }"
+                    :disabled="hitchToggleDisabled(entry)"
+                    :title="isActiveHitch(entry) ? 'Не учитывать' : 'Назначить хитчем/возможностью'"
+                    @click.left.exact.prevent="toggleHitch(entry)"
                   >
-                    В сумму
+                    {{ isNpc ? 'Возможность' : 'Хитч' }}
                   </button>
-                  <button
-                    type="button"
-                    class="cortex-role-btn"
-                    :class="{ 'cortex-role-btn--active': isEffectKey(entry.key) }"
-                    :disabled="effectDisabled(entry)"
-                    @click.left.exact.prevent="toggleEffect(entry)"
-                  >
-                    Эффект
-                  </button>
+                  <template v-if="!entry.hitch && usableCount >= 3">
+                    <button
+                      type="button"
+                      class="cortex-role-btn"
+                      :class="{ 'cortex-role-btn--active': isInTotal(entry.key) }"
+                      :disabled="totalDisabled(entry)"
+                      @click.left.exact.prevent="toggleTotal(entry)"
+                    >
+                      В сумму
+                    </button>
+                    <button
+                      type="button"
+                      class="cortex-role-btn"
+                      :class="{ 'cortex-role-btn--active': isEffectKey(entry.key) }"
+                      :disabled="effectDisabled(entry)"
+                      @click.left.exact.prevent="toggleEffect(entry)"
+                    >
+                      Эффект
+                    </button>
+                  </template>
                 </div>
               </div>
             </div>
             <div class="cortex-section__hint">
               Клик «В сумму» / «Эффект» назначает роль кубика. 1 в сумму и эффект не идут.
+              Хитч или возможность можно снять, а любой невыбранный кубик — назначить вручную.
             </div>
           </div>
 
@@ -1106,14 +1293,24 @@ function close() {
               </div>
             </div>
 
-            <div v-if="selectionResult.hitches > 0" class="cortex-section__hint">
-              <template v-if="isNpc">
-                Возможности: {{ selectionResult.hitches }} — 1 у НПЦ/мастера; мастер применяет вручную,
-                Doom Pool и ОС не меняются.
+            <div v-if="selectionResult.hitches > 0 || selectionResult.ignoredHitches > 0" class="cortex-section__hint">
+              <template v-if="selectionResult.hitches > 0">
+                <template v-if="isNpc">
+                  Возможности: {{ selectionResult.hitches }} — 1 у НПЦ/мастера; мастер применяет вручную,
+                  Doom Pool и ОС не меняются.
+                </template>
+                <template v-else>
+                  Хитчи: {{ selectionResult.hitches }} → +{{ selectionResult.hitches }} ОС игроку<template v-if="doomPoolEnabled">,
+                  +{{ selectionResult.hitches }}d6 в Doom Pool</template>.
+                </template>
               </template>
-              <template v-else>
-                Хитчи: {{ selectionResult.hitches }} → +{{ selectionResult.hitches }} ОС игроку<template v-if="doomPoolEnabled">,
-                +{{ selectionResult.hitches }}d6 в Doom Pool</template>.
+              <template v-if="selectionResult.ignoredHitches > 0">
+                <span v-if="selectionResult.hitches > 0"> </span>
+                Не использовано{{ isNpc ? ' возможностей' : ' хитчей' }}: {{ selectionResult.ignoredHitches }}.
+              </template>
+              <template v-if="selectionResult.extraHitches > 0">
+                <span v-if="selectionResult.hitches > 0 || selectionResult.ignoredHitches > 0"> </span>
+                Назначено вручную: {{ selectionResult.extraHitches }}.
               </template>
             </div>
 

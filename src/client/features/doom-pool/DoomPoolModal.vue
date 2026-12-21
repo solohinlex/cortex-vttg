@@ -103,10 +103,12 @@ function applyNext(next, message) {
   error.value = '';
 
   try {
+    const currentRecord = recordsStore.getRecord(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID);
+    const existing = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
     const outcome = recordsStore.setRecord(
       DOOM_POOL_SCOPE,
       DOOM_POOL_OWNER_ID,
-      { dice: next },
+      { ...existing, dice: next },
       'all',
     );
 

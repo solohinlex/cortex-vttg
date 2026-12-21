@@ -3,12 +3,12 @@
  * листа. Новый пресет добавляется здесь и в общем реестре пресетов.
  */
 import BaseSections from './base/BaseSections.vue';
-import JadeEmpireSections from './jade-empire/JadeEmpireSections.vue';
-import { BASE_PRESET_ID } from '../../shared/index.js';
+import WorldSections from './world/WorldSections.vue';
+import { BASE_PRESET_ID, WORLD_PRESET_ID } from '../../shared/index.js';
 
 const PRESET_SECTIONS = {
   [BASE_PRESET_ID]: BaseSections,
-  'jade-empire': JadeEmpireSections,
+  [WORLD_PRESET_ID]: WorldSections,
 };
 
 /** @param {unknown} presetId */

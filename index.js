@@ -14,6 +14,8 @@ import {
   DOOM_POOL_SETTING,
   DOOM_POOL_SETTING_KEY,
   normalizeActorSystem,
+  readWorldPresetFromRecord,
+  WORLD_RECORD_SCOPE,
 } from './rules.js';
 
 export class CortexPrimeSystem {
@@ -21,13 +23,34 @@ export class CortexPrimeSystem {
 
   name = 'Cortex Prime';
 
-  version = '0.2.0';
+  version = '0.3.0';
 
   api = null;
 
   /** Серверное API мира (records/settings) доступно после запуска мира. */
   init(api) {
     this.api = api;
+  }
+
+  /**
+   * Текущая мировая запись (Doom Pool + пресет мира). `null`, если недоступна.
+   */
+  readWorldRecord() {
+    try {
+      return this.api?.records?.get?.(WORLD_RECORD_SCOPE, DOOM_POOL_OWNER_ID) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Контекст нормализации для пресета мира. Пустой объект, если пресета нет
+   * или запись ещё не поднята.
+   */
+  worldPresetContext() {
+    const preset = readWorldPresetFromRecord(this.readWorldRecord());
+
+    return preset ? { worldPreset: preset } : {};
   }
 
   destroy() {
@@ -98,7 +121,8 @@ export class CortexPrimeSystem {
     }
 
     try {
-      api.records?.set?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID, { dice: applied.dice }, 'all');
+      const existing = current && typeof current === 'object' ? current : {};
+      api.records?.set?.(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID, { ...existing, dice: applied.dice }, 'all');
     } catch {
       // Запись не обязательна для самого броска — карточка уже ушла в чат.
     }
@@ -120,7 +144,7 @@ export class CortexPrimeSystem {
     return {
       ...actor,
       name: typeof actor.name === 'string' && actor.name.trim() ? actor.name : 'Новый персонаж',
-      system: normalizeActorSystem(actor.system),
+      system: normalizeActorSystem(actor.system, this.worldPresetContext()),
     };
   }
 
@@ -135,7 +159,9 @@ export class CortexPrimeSystem {
 
     return {
       ...partial,
-      ...(partial.system ? { system: normalizeActorSystem(partial.system) } : {}),
+      ...(partial.system
+        ? { system: normalizeActorSystem(partial.system, this.worldPresetContext()) }
+        : {}),
     };
   }
 
@@ -175,6 +201,8 @@ export class CortexPrimeSystem {
    * @returns {Record<string, unknown>}
    */
   createDefaultActor() {
-    return createDefaultActorTemplate();
+    const context = this.worldPresetContext();
+
+    return createDefaultActorTemplate(context);
   }
 }

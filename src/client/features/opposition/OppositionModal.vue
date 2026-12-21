@@ -11,13 +11,20 @@ import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import { useWorldStore } from '@/stores/worldStore';
 import {
   buildPoolFormula,
+  buildSceneRecordScope,
+  buildSceneTraitPoolEntries,
   collectTraitSets,
   DEFAULT_DOOM_POOL,
   distributeRolledDice,
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING_KEY,
+  WORLD_PRESET_OWNER_ID,
+  WORLD_RECORD_SCOPE,
   normalizeDoomPool,
+  normalizeSceneTraits,
+  readWorldPresetFromRecord,
+  SCENE_TRAITS_OWNER_ID,
 } from '../../../shared/index.js';
 import { getSystemApi } from '../../systemApi.js';
 import { useRollSelection } from '../../composables/useRollSelection.js';
@@ -47,6 +54,7 @@ const done = ref(false);
 const error = ref('');
 const status = ref('');
 const selectedDoom = ref([]);
+const selectedSceneTraits = ref([]);
 const selectedActorId = ref('');
 const selectedTraits = ref([]);
 const manualTraits = ref([]);
@@ -68,12 +76,26 @@ const doomDice = computed(() => {
 
   return normalizeDoomPool(doomRecord.value, DEFAULT_DOOM_POOL);
 });
+const sceneScope = computed(() => buildSceneRecordScope(worldStore.currentScene?.id ?? null));
+const sceneTraits = computed(() => {
+  if (!sceneScope.value) {
+    return [];
+  }
+
+  return normalizeSceneTraits(
+    recordsStore.getRecord(sceneScope.value, SCENE_TRAITS_OWNER_ID),
+  ).traits;
+});
+const worldRecordValue = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
+const worldPreset = computed(() => readWorldPresetFromRecord(worldRecordValue.value));
 const actors = computed(() => worldStore.currentWorld?.actors ?? []);
 const oppositionActor = computed(
   () => actors.value.find((actor) => actor.id === selectedActorId.value) ?? null,
 );
 const actorSets = computed(() => (
-  oppositionActor.value ? collectTraitSets(oppositionActor.value.system ?? {}) : []
+  oppositionActor.value
+    ? collectTraitSets(oppositionActor.value.system ?? {}, { worldPreset: worldPreset.value })
+    : []
 ));
 
 function resetState() {
@@ -83,6 +105,7 @@ function resetState() {
   error.value = '';
   status.value = '';
   selectedDoom.value = doomDice.value.map((_, index) => index);
+  selectedSceneTraits.value = [];
   selectedActorId.value = '';
   selectedTraits.value = [];
   manualTraits.value = [];
@@ -111,6 +134,30 @@ watch(doomDice, (dice) => {
     selectedDoom.value = dice.map((_, index) => index);
   }
 });
+
+watch(
+  sceneTraits,
+  (traits) => {
+    const ids = new Set(traits.map((trait) => trait.id));
+
+    selectedSceneTraits.value = selectedSceneTraits.value.filter((id) => ids.has(id));
+  },
+  { deep: true },
+);
+
+function isSceneTraitSelected(traitId) {
+  return selectedSceneTraits.value.includes(traitId);
+}
+
+function toggleSceneTrait(traitId) {
+  if (phase.value !== 'build') {
+    return;
+  }
+
+  selectedSceneTraits.value = selectedSceneTraits.value.includes(traitId)
+    ? selectedSceneTraits.value.filter((id) => id !== traitId)
+    : [...selectedSceneTraits.value, traitId];
+}
 
 function toggleDoom(index) {
   if (phase.value !== 'build') {
@@ -165,6 +212,11 @@ const poolDice = computed(() => {
     });
   }
 
+  pool.push(...buildSceneTraitPoolEntries(
+    { traits: sceneTraits.value },
+    selectedSceneTraits.value,
+  ));
+
   if (oppositionActor.value) {
     for (const set of actorSets.value) {
       for (const trait of set.traits) {
@@ -213,10 +265,13 @@ const {
   selectionResult,
   isInTotal,
   isEffectKey,
+  isActiveHitch,
   totalDisabled,
   effectDisabled,
+  hitchToggleDisabled,
   toggleTotal,
   toggleEffect,
+  toggleHitch,
   clearSelection,
   applySuggestion,
 } = useRollSelection({
@@ -421,6 +476,28 @@ function close() {
             </div>
           </div>
 
+          <div v-if="sceneTraits.length > 0" class="cortex-section">
+            <div class="cortex-section__head">
+              <h3 class="cortex-section__title">Трейты сцены</h3>
+              <span class="cortex-section__hint">бесплатно, кубики идут в пул оппозиции</span>
+            </div>
+            <div class="cortex-trait-grid">
+              <button
+                v-for="trait in sceneTraits"
+                :key="trait.id"
+                type="button"
+                class="cortex-trait-chip"
+                :class="{ 'cortex-trait-chip--selected': isSceneTraitSelected(trait.id) }"
+                @click.left.exact.prevent="toggleSceneTrait(trait.id)"
+              >
+                <span class="cortex-die-badge">
+                  {{ trait.count > 1 ? `${trait.count}${trait.die}` : trait.die }}
+                </span>
+                <span>{{ trait.label }}</span>
+              </button>
+            </div>
+          </div>
+
           <div class="cortex-section">
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Противник</h3>
@@ -511,7 +588,7 @@ function close() {
                 :key="entry.key"
                 class="cortex-roll-die"
                 :class="{
-                  'cortex-roll-die--hitch': entry.hitch,
+                  'cortex-roll-die--hitch': isActiveHitch(entry),
                   'cortex-roll-die--total': isInTotal(entry.key),
                   'cortex-roll-die--effect': isEffect(entry.key),
                 }"
@@ -521,31 +598,44 @@ function close() {
                   <strong class="cortex-roll-die__value">{{ entry.value }}</strong>
                 </div>
                 <div class="cortex-roll-die__label">{{ entry.label }}</div>
-                <div v-if="entry.hitch" class="cortex-section__hint">возможность</div>
-                <div v-else-if="usableCount >= 3" class="cortex-roll-die__roles">
+                <div class="cortex-roll-die__roles">
                   <button
+                    v-if="entry.hitch || isActiveHitch(entry) || !(isInTotal(entry.key) || isEffect(entry.key))"
                     type="button"
                     class="cortex-role-btn"
-                    :class="{ 'cortex-role-btn--active': isInTotal(entry.key) }"
-                    :disabled="totalDisabled(entry)"
-                    @click.left.exact.prevent="toggleTotal(entry)"
+                    :class="{ 'cortex-role-btn--active': isActiveHitch(entry) }"
+                    :disabled="hitchToggleDisabled(entry)"
+                    :title="isActiveHitch(entry) ? 'Не учитывать' : 'Назначить возможностью'"
+                    @click.left.exact.prevent="toggleHitch(entry)"
                   >
-                    В сумму
+                    Возможность
                   </button>
-                  <button
-                    type="button"
-                    class="cortex-role-btn"
-                    :class="{ 'cortex-role-btn--active': isEffect(entry.key) }"
-                    :disabled="effectDisabled(entry)"
-                    @click.left.exact.prevent="toggleEffect(entry)"
-                  >
-                    Эффект
-                  </button>
+                  <template v-if="!entry.hitch && usableCount >= 3">
+                    <button
+                      type="button"
+                      class="cortex-role-btn"
+                      :class="{ 'cortex-role-btn--active': isInTotal(entry.key) }"
+                      :disabled="totalDisabled(entry)"
+                      @click.left.exact.prevent="toggleTotal(entry)"
+                    >
+                      В сумму
+                    </button>
+                    <button
+                      type="button"
+                      class="cortex-role-btn"
+                      :class="{ 'cortex-role-btn--active': isEffect(entry.key) }"
+                      :disabled="effectDisabled(entry)"
+                      @click.left.exact.prevent="toggleEffect(entry)"
+                    >
+                      Эффект
+                    </button>
+                  </template>
                 </div>
               </div>
             </div>
             <div class="cortex-section__hint">
-              «В сумму» / «Эффект» назначают роль. Возможности в сумму и эффект не идут.
+              «В сумму» / «Эффект» назначают роль. Возможность в сумму и эффект не идёт;
+              отметку можно снять, а любой невыбранный кубик — назначить возможностью.
             </div>
           </div>
 
@@ -583,8 +673,18 @@ function close() {
                 </span>
               </div>
             </div>
-            <div v-if="selectionResult.hitches > 0" class="cortex-section__hint">
-              Возможности: {{ selectionResult.hitches }} — 1 у мастера не растит Doom Pool.
+            <div v-if="selectionResult.hitches > 0 || selectionResult.ignoredHitches > 0" class="cortex-section__hint">
+              <template v-if="selectionResult.hitches > 0">
+                Возможности: {{ selectionResult.hitches }} — 1 у мастера не растит Doom Pool.
+              </template>
+              <template v-if="selectionResult.ignoredHitches > 0">
+                <span v-if="selectionResult.hitches > 0"> </span>
+                Не использовано возможностей: {{ selectionResult.ignoredHitches }}.
+              </template>
+              <template v-if="selectionResult.extraHitches > 0">
+                <span v-if="selectionResult.hitches > 0 || selectionResult.ignoredHitches > 0"> </span>
+                Назначено вручную: {{ selectionResult.extraHitches }}.
+              </template>
             </div>
             <div v-if="comparison" class="cortex-section__hint">{{ comparison.label }}</div>
             <div v-if="!selectionResult.valid" class="cortex-error">{{ selectionResult.error }}</div>

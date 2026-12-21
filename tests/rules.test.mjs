@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   addHitchesToDoomPool,
   addDoomDie,
+  buildSceneRecordScope,
+  buildSceneTraitPoolEntries,
   createDefaultActorTemplate,
-  createElementScheme,
+  createEmptyWorldPreset,
+  normalizeSceneTraits,
   DEFAULT_DOOM_POOL,
   formatDoomPool,
   hasCriticalDoomPool,
@@ -16,14 +20,17 @@ import {
   takeLowestDoomDie,
   buildPoolDice,
   buildPoolFormula,
-  collectOppositionTraits,
   collectTraitSets,
+  createWorldDefaults,
   computePlotPointChange,
   countHitches,
   distributeRolledDice,
   evaluateCortexSelection,
   isDie,
   normalizeActorSystem,
+  normalizeWorldPreset,
+  normalizeWorldSystem,
+  readWorldPresetFromRecord,
   poolPlotPointCost,
   rollPool,
   stepDownDie,
@@ -88,29 +95,6 @@ test('итог броска: третий кубик в сумму за ОС', (
   assert.equal(result.plotPointBonus, true);
 });
 
-test('нормализация системы: пресет jade-empire', () => {
-  const jade = normalizeActorSystem({
-    preset: 'jade-empire',
-    plotPoints: -2,
-    stepTrack: 99,
-    mainElement: 'fire',
-    elements: { fire: 'd10', metal: 'd4' },
-    traitSets: { skills: [{ id: 's1', label: 'Меч', die: 'd8' }] },
-  });
-
-  assert.equal(jade.preset, 'jade-empire');
-  assert.equal(jade.plotPoints, 0);
-  assert.equal(jade.stepTrack, 10);
-  assert.equal(jade.elements.fire, 'd10');
-  assert.equal(jade.elements.metal, 'd4');
-  assert.equal(jade.elements.water, 'd6');
-  assert.equal(jade.traitSets.skills.length, 1);
-  assert.equal(jade.traitSets.skills[0].label, 'Меч');
-  assert.equal(jade.traitSets.arts.length, 0);
-  assert.equal(jade.distinctions.length, 3);
-  assert.equal(jade.corruption.qi.die, null);
-});
-
 test('нормализация системы: универсальный custom', () => {
   const custom = normalizeActorSystem({
     preset: 'custom',
@@ -132,60 +116,14 @@ test('нормализация системы: универсальный custom
 
 test('нормализация идемпотентна', () => {
   const source = {
-    preset: 'jade-empire',
+    preset: 'custom',
     plotPoints: 2,
-    traitSets: { skills: [{ id: 's1', label: 'Меч', die: 'd8' }] },
-    relations: [{ id: 'r1', who: 'Дух', die: 'd8', sign: 'favorable', note: '' }],
+    customSets: [{ id: 'set-1', label: 'Навыки', traits: [{ id: 's1', label: 'Меч', die: 'd8' }] }],
   };
   const once = normalizeActorSystem(source);
   const twice = normalizeActorSystem(once);
 
   assert.deepEqual(twice, once);
-});
-
-test('схема первоэлементов по основному элементу', () => {
-  const scheme = createElementScheme('fire');
-
-  assert.deepEqual(scheme, {
-    wood: 'd6',
-    fire: 'd10',
-    earth: 'd8',
-    metal: 'd4',
-    water: 'd6',
-  });
-});
-
-test('сбор трейт-сетов для роллера: jade-empire', () => {
-  const system = normalizeActorSystem({
-    preset: 'jade-empire',
-    elements: { wood: 'd6', fire: 'd10', earth: 'd8', metal: 'd4', water: 'd6' },
-    distinctions: [
-      { id: 'd1', label: 'Воин', die: 'd8' },
-      { id: 'd2', label: '', die: 'd8' },
-      { id: 'd3', label: 'Ученик', die: 'd4' },
-    ],
-    traitSets: {
-      skills: [{ id: 's1', label: 'Меч', die: 'd8' }],
-      arts: [],
-      service: [],
-      possessions: [{ id: 'p1', label: 'Дао', die: 'd6' }],
-    },
-    relations: [
-      { id: 'r1', who: 'Дух огня', die: 'd8', sign: 'favorable', note: '' },
-      { id: 'r2', who: 'Враг', die: 'd6', sign: 'angry', note: '' },
-      { id: 'r3', who: 'Случайный', die: 'd6', sign: 'neutral', note: '' },
-    ],
-  });
-  const sets = collectTraitSets(system);
-  const ids = sets.map((set) => set.id);
-
-  assert.deepEqual(ids, ['elements', 'distinctions', 'set-skills', 'set-possessions', 'relations']);
-  assert.equal(sets[0].traits.length, 5);
-  assert.equal(sets[0].traits[0].die, 'd6');
-  assert.equal(sets[1].traits[1].label, 'Отличие 2');
-  assert.equal(sets[4].traits.length, 1);
-  assert.equal(sets[4].traits[0].label, 'Дух огня');
-  assert.deepEqual(collectOppositionTraits(system).map((t) => t.label), ['Враг']);
 });
 
 test('сбор трейт-сетов для роллера: custom', () => {
@@ -301,6 +239,83 @@ test('выбор кубиков: 2 в сумму и 1 в эффект, вали�
   assert.equal(third.effectDie, 'd4');
 });
 
+test('выбор кубиков: хитчи можно снять и назначить любой невыбранный кубик', () => {
+  const rolled = [
+    { key: 'a', die: 'd8', sides: 8, value: 1, hitch: true },
+    { key: 'b', die: 'd10', sides: 10, value: 7, hitch: false },
+    { key: 'c', die: 'd12', sides: 12, value: 3, hitch: false },
+    { key: 'd', die: 'd6', sides: 6, value: 2, hitch: false },
+    { key: 'e', die: 'd8', sides: 8, value: 4, hitch: false },
+  ];
+
+  const byDefault = evaluateCortexSelection(rolled, {
+    totalKeys: ['b', 'e'],
+    effectKey: 'c',
+  });
+
+  assert.equal(byDefault.valid, true);
+  assert.equal(byDefault.hitches, 1);
+  assert.equal(byDefault.ignoredHitches, 0);
+  assert.equal(byDefault.extraHitches, 0);
+
+  const hitchOff = evaluateCortexSelection(rolled, {
+    totalKeys: ['b', 'e'],
+    effectKey: 'c',
+    hitchKeys: [],
+  });
+
+  assert.equal(hitchOff.valid, true);
+  assert.equal(hitchOff.hitches, 0);
+  assert.equal(hitchOff.ignoredHitches, 1);
+  assert.equal(hitchOff.usableCount, 4);
+
+  const twoAsHitch = evaluateCortexSelection(rolled, {
+    totalKeys: ['b', 'e'],
+    effectKey: 'c',
+    hitchKeys: ['a', 'd'],
+  });
+
+  assert.equal(twoAsHitch.valid, true);
+  assert.equal(twoAsHitch.hitches, 2);
+  assert.equal(twoAsHitch.extraHitches, 1);
+  assert.equal(twoAsHitch.usableCount, 3);
+
+  const suggestion = suggestRollSelection(rolled, { hitchKeys: ['a', 'd'] });
+
+  assert.deepEqual(suggestion, { totalKeys: ['b', 'e'], effectKey: 'c' });
+  assert.equal(suggestion.totalKeys.includes('d'), false);
+});
+
+test('трейты сцены: нормализация и кубики в пул', () => {
+  assert.equal(buildSceneRecordScope('scene-1'), 'scene:scene-1');
+  assert.equal(buildSceneRecordScope(''), null);
+
+  const normalized = normalizeSceneTraits({
+    traits: [
+      { id: 'fire', label: ' Пожар ', die: 'd8', count: 1 },
+      { label: 'Толпа крестьян', die: 'd6', count: 2 },
+      { label: '  ', die: 'd10', count: 1 },
+      { id: 'weird', label: 'Странный', die: 'd20', count: 99 },
+    ],
+  });
+
+  assert.deepEqual(normalized.traits, [
+    { id: 'fire', label: 'Пожар', die: 'd8', count: 1 },
+    { id: 'scene-trait-2', label: 'Толпа крестьян', die: 'd6', count: 2 },
+    { id: 'weird', label: 'Странный', die: 'd6', count: 5 },
+  ]);
+
+  const pool = buildSceneTraitPoolEntries(normalized, ['fire', 'scene-trait-2']);
+
+  assert.deepEqual(pool.map((entry) => [entry.die, entry.label, entry.kind, entry.ppCost]), [
+    ['d8', 'Пожар', 'scene', 0],
+    ['d6', 'Толпа крестьян', 'scene', 0],
+    ['d6', 'Толпа крестьян', 'scene', 0],
+  ]);
+  assert.equal(new Set(pool.map((entry) => entry.key)).size, 3);
+  assert.deepEqual(buildSceneTraitPoolEntries(normalized, []), []);
+});
+
 test('изменение ОС по итогам броска', () => {
   assert.deepEqual(computePlotPointChange({ spentBefore: 0, third: false, hitches: 0 }), {
     spent: 0,
@@ -322,25 +337,294 @@ test('изменение ОС по итогам броска', () => {
   );
 });
 
-test('НПЦ: признак сохраняется в нормализации обоих пресетов', () => {
-  const jade = normalizeActorSystem({ preset: 'jade-empire', isNpc: true });
+test('НПЦ: признак сохраняется в нормализации пресетов', () => {
+  const world = normalizeActorSystem({ preset: 'world', isNpc: true });
   const base = normalizeActorSystem({ preset: 'custom', isNpc: true });
 
-  assert.equal(jade.isNpc, true);
+  assert.equal(world.isNpc, true);
   assert.equal(base.isNpc, true);
   assert.equal(normalizeActorSystem({ preset: 'custom' }).isNpc, false);
 });
 
-test('пресеты: базовый по умолчанию, Jade Empire опционален', () => {
+test('пресеты: встроенный только базовый, Jade больше нет', () => {
   const presets = listPresets();
 
-  assert.deepEqual(presets.map((p) => p.id), ['custom', 'jade-empire']);
+  assert.deepEqual(presets.map((p) => p.id), ['custom']);
   const template = createDefaultActorTemplate();
 
   assert.equal(template.system.preset, 'custom');
   assert.equal(template.system.plotPoints, 1);
   assert.equal(template.system.distinctions.length, 3);
   assert.deepEqual(template.system.customSets, []);
+  assert.deepEqual(listPresets(createEmptyWorldPreset()).map((p) => p.id), ['custom', 'world']);
+});
+
+test('пресет мира: нормализация, шаблон и трейт-сеты для роллера', () => {
+  const source = {
+    label: ' Мой хак ',
+    distinctions: { label: ' Черты ', count: 2 },
+    traitSets: [
+      {
+        id: 'attrs',
+        label: 'Атрибуты',
+        mode: 'fixed',
+        traits: [
+          { id: 'str', label: 'Сила', die: 'd8' },
+          { id: 'agi', label: 'Ловкость', die: 'd6' },
+        ],
+      },
+      { id: 'skills', label: 'Навыки', mode: 'open' },
+    ],
+    trackers: [{ id: 'rage', label: 'Ярость', count: 5 }],
+    fields: [
+      { id: 'fate', label: 'Судьба', type: 'number', default: 0 },
+      { id: 'curse', label: 'Порча', type: 'die', default: 'd6' },
+      { id: 'bio', label: 'Био', type: 'textarea', default: '' },
+      {
+        id: 'path',
+        label: 'Путь',
+        type: 'select',
+        options: [
+          { value: 'minor', label: 'Малый' },
+          { value: 'demonic', label: 'Демонический' },
+        ],
+        default: 'minor',
+      },
+    ],
+    lists: [
+      {
+        id: 'relations',
+        label: 'Отношения',
+        columns: [
+          { id: 'who', label: 'Кто', type: 'text' },
+          { id: 'die', label: 'Кубик', type: 'die' },
+          {
+            id: 'sign',
+            label: 'Отношение',
+            type: 'select',
+            options: [
+              { value: 'favorable', label: 'Благоволит' },
+              { value: 'angry', label: 'Злится' },
+            ],
+          },
+          { id: 'note', label: 'Заметка', type: 'textarea' },
+          { id: 'active', label: 'Активно', type: 'checkbox' },
+          { id: 'count', label: 'Кол-во', type: 'number' },
+        ],
+      },
+    ],
+    states: [
+      { id: 'qi', label: 'Мутная ци' },
+      { id: 'physical', label: 'Телесная' },
+    ],
+  };
+
+  const preset = normalizeWorldPreset(source);
+
+  assert.equal(preset.label, 'Мой хак');
+  assert.equal(preset.distinctions.label, 'Черты');
+  assert.equal(preset.distinctions.count, 2);
+  assert.equal(preset.traitSets[0].mode, 'fixed');
+  assert.equal(preset.traitSets[1].mode, 'open');
+  assert.deepEqual(preset.trackers, [{ id: 'rage', label: 'Ярость', count: 5 }]);
+  assert.equal(preset.fields[1].default, 'd6');
+  assert.equal(preset.fields[3].type, 'select');
+  assert.equal(preset.fields[3].default, 'minor');
+  assert.deepEqual(preset.fields[3].options.map((option) => option.value), ['minor', 'demonic']);
+  assert.equal(preset.lists[0].columns.length, 6);
+  assert.equal(preset.lists[0].columns[2].type, 'select');
+  assert.deepEqual(preset.states.map((state) => state.id), ['qi', 'physical']);
+
+  const defaults = createWorldDefaults(preset);
+
+  assert.equal(defaults.preset, 'world');
+  assert.equal(defaults.distinctions.length, 2);
+  assert.deepEqual(defaults.worldFixedSets, { attrs: {} });
+  assert.deepEqual(defaults.worldOpenSets, { skills: [] });
+  assert.deepEqual(defaults.worldTrackers, { rage: 0 });
+  assert.deepEqual(defaults.worldFields, {
+    fate: 0,
+    curse: 'd6',
+    bio: '',
+    path: 'minor',
+  });
+  assert.deepEqual(defaults.worldLists, { relations: [] });
+  assert.deepEqual(defaults.worldStateValues, {
+    qi: { die: null, permanent: false, note: '' },
+    physical: { die: null, permanent: false, note: '' },
+  });
+  assert.deepEqual(defaults.worldCustomStates, []);
+
+  const template = createDefaultActorTemplate({ worldPreset: preset });
+
+  assert.equal(template.system.preset, 'world');
+  assert.equal(template.system.distinctions.length, 2);
+  assert.deepEqual(template.system.worldFixedSets, { attrs: {} });
+  assert.equal(listPresets(preset).at(-1).id, 'world');
+  assert.equal(listPresets(preset).at(-1).label, 'Мой хак');
+
+  const actorSystem = normalizeActorSystem({
+    ...defaults,
+    distinctions: [{ id: 'distinction-1', label: 'Храбрец', die: 'd8' }],
+    worldFixedSets: { attrs: { str: 'd10', agi: null, unknown: 'd8' } },
+    worldOpenSets: { skills: [{ id: 's1', label: 'Меч', die: 'd8' }] },
+    worldFields: { fate: 3, curse: 'd12', bio: 'Странник', path: 'demonic' },
+    worldTrackers: { rage: 4 },
+    worldLists: {
+      relations: [
+        {
+          id: 'r1',
+          who: 'Дух огня',
+          die: 'd8',
+          sign: 'angry',
+          note: 'Враг',
+          active: true,
+          count: 2,
+        },
+      ],
+    },
+    worldStateValues: {
+      qi: { die: 'd8', permanent: true, note: 'ритуал' },
+    },
+    worldCustomStates: [
+      { id: 'cs1', label: 'Своё', die: 'd6', permanent: false, note: 'x' },
+    ],
+  }, { worldPreset: preset });
+
+  assert.equal(actorSystem.distinctions.length, 2);
+  assert.equal(actorSystem.worldTrackers.rage, 4);
+  assert.equal(actorSystem.distinctions[0].label, 'Храбрец');
+  assert.equal(actorSystem.worldFixedSets.attrs.str, 'd10');
+  assert.equal(actorSystem.worldFixedSets.attrs.agi, null);
+  assert.equal(actorSystem.worldFields.fate, 3);
+  assert.equal(actorSystem.worldFields.curse, 'd12');
+  assert.equal(actorSystem.worldFields.path, 'demonic');
+  assert.deepEqual(actorSystem.worldLists.relations[0], {
+    id: 'r1',
+    who: 'Дух огня',
+    die: 'd8',
+    sign: 'angry',
+    note: 'Враг',
+    active: true,
+    count: 2,
+  });
+  assert.deepEqual(actorSystem.worldStateValues.qi, {
+    die: 'd8',
+    permanent: true,
+    note: 'ритуал',
+  });
+  assert.deepEqual(actorSystem.worldStateValues.physical, {
+    die: null,
+    permanent: false,
+    note: '',
+  });
+  assert.equal(actorSystem.worldCustomStates[0].label, 'Своё');
+
+  const sets = collectTraitSets(actorSystem, { worldPreset: preset });
+
+  assert.deepEqual(sets.map((set) => set.id), ['distinctions', 'attrs', 'skills']);
+  assert.equal(sets[0].label, 'Черты');
+  assert.equal(sets[0].traits.length, 2);
+  assert.equal(sets[0].traits[1].label, 'Отличие 2');
+  assert.deepEqual(sets[1].traits.map((trait) => [trait.label, trait.die]), [['Сила', 'd10']]);
+  assert.deepEqual(sets[2].traits.map((trait) => [trait.label, trait.die]), [['Меч', 'd8']]);
+
+  const updatedPreset = normalizeWorldPreset({
+    ...source,
+    distinctions: { label: 'Черты', count: 1 },
+    traitSets: [
+      {
+        id: 'attrs',
+        label: 'Характеристики',
+        mode: 'fixed',
+        traits: [
+          { id: 'str', label: 'Сила', die: 'd8' },
+          { id: 'agi', label: 'Ловкость', die: 'd6' },
+          { id: 'wil', label: 'Воля', die: 'd12' },
+        ],
+      },
+      { id: 'skills', label: 'Навыки', mode: 'open' },
+      { id: 'gear', label: 'Снаряжение', mode: 'open' },
+    ],
+    trackers: [{ id: 'rage', label: 'Ярость', count: 2 }],
+    fields: [...source.fields, { id: 'rank', label: 'Ранг', type: 'number', default: 1 }],
+    lists: [
+      {
+        ...source.lists[0],
+        columns: [...source.lists[0].columns, { id: 'ref', label: 'Ссылка', type: 'text' }],
+      },
+    ],
+    states: [
+      { id: 'qi', label: 'Мутная ци' },
+      { id: 'mental', label: 'Ментальная' },
+    ],
+  });
+  const updatedActor = normalizeWorldSystem(actorSystem, updatedPreset);
+
+  assert.equal(updatedActor.distinctions.length, 2);
+  assert.equal(updatedActor.distinctions[0].label, 'Храбрец');
+  assert.equal(updatedActor.worldTrackers.rage, 2);
+  assert.equal(updatedActor.worldFixedSets.attrs.str, 'd10');
+  assert.equal(updatedActor.worldFixedSets.attrs.agi, null);
+  assert.equal(updatedActor.worldFields.rank, 1);
+  assert.equal(updatedActor.worldLists.relations[0].who, 'Дух огня');
+  assert.equal(updatedActor.worldLists.relations[0].ref, '');
+  assert.equal(updatedActor.worldStateValues.qi.die, 'd8');
+  assert.deepEqual(updatedActor.worldStateValues.mental, {
+    die: null,
+    permanent: false,
+    note: '',
+  });
+  assert.deepEqual(updatedActor.worldOpenSets.gear, []);
+
+  const updatedSets = collectTraitSets(updatedActor, { worldPreset: updatedPreset });
+
+  assert.equal(updatedSets[0].traits.length, 1);
+  assert.equal(updatedSets[1].label, 'Характеристики');
+  assert.deepEqual(updatedSets[1].traits.map((trait) => [trait.label, trait.die]), [
+    ['Сила', 'd10'],
+    ['Воля', 'd12'],
+  ]);
+
+  assert.equal(readWorldPresetFromRecord({ dice: ['d6'] }), null);
+  assert.equal(readWorldPresetFromRecord({ dice: ['d6'], worldPreset: source }).label, 'Мой хак');
+});
+
+test('шаблон «Нефритовой Империи» читается пресетом мира', () => {
+  const raw = JSON.parse(
+    readFileSync(new URL('../templates/jade-empire.json', import.meta.url), 'utf8'),
+  );
+  const preset = normalizeWorldPreset(raw);
+
+  assert.equal(preset.label, 'Нефритовая Империя');
+  assert.equal(preset.distinctions.count, 3);
+  assert.equal(preset.traitSets.length, 5);
+  assert.ok(preset.traitSets.some((set) => set.id === 'elements' && set.mode === 'fixed' && set.traits.length === 5));
+  assert.ok(preset.traitSets.some((set) => set.id === 'skills' && set.mode === 'open'));
+  assert.equal(preset.trackers.find((tracker) => tracker.id === 'stepTrack').count, 10);
+
+  const step = preset.fields.find((field) => field.id === 'step');
+
+  assert.equal(step.type, 'select');
+  assert.equal(step.options.length, 9);
+  assert.equal(step.default, 'mortal');
+
+  const techniques = preset.lists.find((list) => list.id === 'techniques');
+
+  assert.equal(techniques.columns.length, 7);
+  assert.ok(preset.lists.some((list) => list.id === 'relations'));
+  assert.ok(preset.lists.some((list) => list.id === 'consumables'));
+  assert.deepEqual(preset.states.map((state) => state.id), ['qi', 'physical', 'mental']);
+
+  const defaults = createWorldDefaults(preset);
+
+  assert.equal(defaults.worldFields.step, 'mortal');
+  assert.equal(defaults.worldFields.path, 'minor');
+  assert.equal(defaults.worldFields.magicCap, 'd4');
+  assert.deepEqual(defaults.worldLists.relations, []);
+  assert.deepEqual(defaults.worldLists.techniques, []);
+  assert.deepEqual(defaults.worldLists.consumables, []);
+  assert.deepEqual(Object.keys(defaults.worldStateValues), ['qi', 'physical', 'mental']);
 });
 
 test('Doom Pool: добавление d6 за хитчи и операции пула', () => {

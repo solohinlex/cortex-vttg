@@ -1,13 +1,13 @@
 # План: Cortex Prime для VTTG (cortex-vttg)
 
 Дата: 2026-12-21
-Статус: M0–M3.7 готовы; версия системы `0.2.0` зафиксирована в git; код и документация приведены в порядок. M4 (упаковка и публикация) отложен — возвращаемся к нему позже; дальше — M5 по бэклогу.
+Статус: M0–M3.7 и 0.3.0 готовы; версия системы `0.3.0` (трейты сцены, гибкие хитчи/возможности, живой пресет мира). M4 (упаковка и публикация) отложен — возвращаемся к нему позже; дальше — M5 по бэклогу.
 
 ## Контекст
 
 - Мастер в РФ, группа уже сидит в Discord.
 - Лицензии Foundry VTT нет.
-- Система: Cortex Prime, хак «Нефритовая Империя» (правила — в LoreCraft: `systems/cortex-prime/hacks/jade-empire/`).
+- Система: Cortex Prime; наш хак «Нефритовая Империя» (правила — в LoreCraft: `systems/cortex-prime/hacks/jade-empire/`, шаблон пресета мира — `templates/jade-empire.json` в этом репозитории).
 - Нужны: голос, карты/токены/туман, лист персонажа, роллер пула d4–d12 (хитчи, 2 в сумму + 1 эффект-кубик), учёт ОС и Doom Pool.
 
 ## Решение
@@ -17,34 +17,38 @@
 - **Стол:** VTTG (https://new.ttg.club/vttg) — карты, стены, свет, туман, токены, журнал, 3D-кубики, чат.
 - **Система:** `cortex-prime` для VTTG.
 - **Стек:** Vite + Vue 3 (SFC), серверный `index.js` + общий `src/shared/**` (фасад `rules.js`).
-- **Модель:** универсальное ядро Cortex + реестр пресетов (`custom` — базовый Cortex Prime по умолчанию, `jade-empire` — встроенный опциональный пресет) + опциональные фичи (сейчас `doom-pool`).
+- **Модель:** универсальное ядро Cortex + базовая система `custom` (Cortex Prime по умолчанию) + живой собственный пресет мира (`world`) + опциональные фичи (сейчас `doom-pool`). Встроенных пресетов сеттингов нет.
 - **Установка:** локально в `<папка данных>/systems/cortex-prime/` + «Доверять коду»; публикация по ссылке на манифест — в M4.
 
 ## Архитектура
 
 - `src/shared/core.js` — чистые правила: кубики и Step Up/Down, пул, хитчи, выбор суммы/эффекта, ОС, нормализация базовых полей.
 - `src/shared/presets/base.js` — базовый пресет `custom` (Cortex Prime): Отличия ×3, пользовательские трейт-сеты, ОС, заметки, `isNpc`.
-- `src/shared/presets/jade-empire.js` — пресет «Нефритовая Империя»: профиль, ступень, трекер, первоэлементы (циклы у-син), открытые сеты, Отношения, техники, расходники, порча.
-- `src/shared/presets/index.js` — реестр пресетов и функции `normalizeActorSystem`, `collectTraitSets`, `collectOppositionTraits`, `createDefaultActorTemplate`.
+- `src/shared/presets/world.js` — живой собственный пресет мира: Отличия (заголовок/количество), трейт-сеты `fixed`/`open`, трекеры, поля (`text`/`textarea`/`number`/`die`/`select`), простые списки-таблицы, состояния; хранится в мировой записи рядом с Doom Pool. `templates/jade-empire.json` — опциональный шаблон «Нефритовой Империи» для импорта.
+- `src/shared/presets/index.js` — реестр встроенных пресетов (`custom` — базовый Cortex Prime) и мирового `world`; функции `normalizeActorSystem`, `collectTraitSets`, `createDefaultActorTemplate` (принимают контекст `{ worldPreset }`).
 - `src/shared/features/doom-pool.js` — опциональная фича Doom Pool: нормализация, `+d6` за хитчи, слияние/деление, нижний кубик, 2d12, `applyDoomPoolHitches`.
+- `src/shared/features/scene-traits.js` — трейты сцены: нормализация `{ traits: [{ id, label, die, count }] }`, развёртка `2d6` в кубики пула.
 - `rules.js` — фасад для сервера/клиента/тестов, реэкспорт `src/shared/index.js`.
 - `index.js` — сервер `VttSystem`: идентичность, `getTurnOrder() → { mode: 'none' }`, `getSystemSettings()` (Doom Pool), `getWorldCounters()` («ОС мастера»), `init(api)`, `handleClientEvent` (хитчи → Doom Pool), нормализация/валидация актёра.
 - `src/client/systemEntry.js` — регистрация листа, модалок (`ActorSettingsModal`, `DoomPoolModal`, `OppositionModal`) и полки действий (`actionShelf`).
 - `src/client/CortexSheet.vue` — лист: шапка с портретом, пресет, ОС/ресурс НПЦ, секции пресета через реестр, заметки.
-- `src/client/CortexRollModal.vue` — роллер пула игрока/НПЦ.
-- `src/client/features/` — модалки Doom Pool, Оппозиции, настроек актёра/токена.
-- `src/client/presets/` — UI-секции пресетов (базовый и Jade Empire).
-- `src/client/composables/useRollSelection.js` — общий выбор кубиков результата (сумма/эффект).
+- `src/client/CortexRollModal.vue` — роллер пула игрока/НПЦ (выбор суммы/эффекта, хитчи/возможности, трейты сцены).
+- `src/client/features/` — модалки Doom Pool, Оппозиции, Трейтов сцены, Пресета мира, настроек актёра/токена; `rolls/` — GM-откат хитчей в чате.
+- `src/client/presets/` — UI-секции пресетов (базовый и `world`); `templates/` — JSON-шаблоны пресетов мира.
+- `src/client/composables/useRollSelection.js` — общий выбор кубиков результата (сумма/эффект/активные хитчи, назначение любого невыбранного кубика).
 - Сборка `build.mjs`: Vite собирает `client.js`/`client.css`, в `dist/` копируются `index.js`, `rules.js`, `src/shared/**`, `system.json`; клиент берёт модули хоста через `globalThis.__VTTHost` / `globalThis.Vue`.
 
 ## Модель данных
 
-- `actor.system.preset` — `'custom'` (по умолчанию) | `'jade-empire'`.
+- `actor.system.preset` — `'custom'` (по умолчанию) | `'world'` (старые персонажи с `'jade-empire'` без миграции открываются как `custom`).
 - `actor.system.isNpc` — признак НПЦ.
 - Базовый пресет: `plotPoints`, `distinctions` (`{ id, label, die }` — при броске выбирается d8/d4), `customSets` (`{ id, label, traits: [{ id, label, die }] }`), `notes`.
-- Jade Empire дополнительно: `path`, `step`, `stepTrack`, `magicCap`, `practice`, `mainElement`, `elements`, `traitSets.{skills,arts,service,possessions}`, `relations`, `consumables`, `techniques`, `corruption.{qi,physical,mental}`, `meditationNotes`, `breakthroughNotes`.
+- Пресет мира (`preset: 'world'`): `distinctions` (количество/заголовок из мира), `worldFixedSets` (`{ [setId]: { [traitId]: die | null } }`, нет записи → базовый кубик мира, `null` → «—»), `worldOpenSets` (`{ [setId]: [{ id, label, die }] }`), `worldFields` (`{ [fieldId]: value }`, включая `select`), `worldTrackers` (`{ [trackerId]: number }`), `worldLists` (`{ [listId]: [{ id, ...колонки }] }`), `worldStateValues` (`{ [stateId]: { die, permanent, note } }` — обязательные виды), `worldCustomStates` (`[{ id, label, die, permanent, note }]` — свои), плюс `plotPoints`, `isNpc`, `notes`.
+- Мировая запись `scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`: общая для Doom Pool и пресета мира — `{ dice: [...], worldPreset: { label, distinctions: { label, count }, traitSets: [{ id, label, mode: 'fixed'|'open', traits? }], trackers: [{ id, label, count }], fields: [{ id, label, type, options?, default }], lists: [{ id, label, columns: [{ id, label, type, options? }] }], states: [{ id, label }] } }`. Все писатели меняют только своё поле, сохраняя соседнее.
+- Шаблон `templates/jade-empire.json`: Отличия ×3, фиксированные Первоэлементы, открытые сеты Навыки/Искусства/Служба/Имущество, трекер ступени 10, select-поля Путь/Ступень, поля Потолок магии/Практика/Медитация/Прорыв предела, списки Отношения/Техники/Расходники, обязательные состояния Мутная ци/Телесная/Ментальная. В сборку `dist/` не входит — импортируется через «Пресет мира» → «Импорт».
+- Трейты сцены: запись `scope: 'scene:<id>'`, владелец `cortex-prime`, `visibility: 'all'` → `{ traits: [{ id, label, die, count }] }`; удаляется вместе со сценой.
 - Корневые поля актёра: `avatar`, `token.{imageUrl,showName,...}`, `ownerIds`, `isPublic`.
-- Doom Pool — запись системы на мир (`scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`, `{ dice: [...] }`), меняет мастер; хитчи добавляет сервер по `system:client-event`.
+- Doom Pool — поле `dice` в мировой записи (`scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`, рядом хранится `worldPreset`), меняет мастер; хитчи добавляет сервер по `system:client-event`.
 - «ОС мастера» — мировой счётчик (`key: 'gmPlotPoints'`, `visibility: 'gm'`, `editors: 'gm'`), используется НПЦ при выключенном Doom Pool.
 - Сохранение листа/настроек — частичными правками через `emitEntityChange`.
 
@@ -57,6 +61,7 @@
 - **M3.5. Бросок мастера / оппозиция:** готово — полка действий, модалки через `api.modal`, возможности, сравнение с суммой.
 - **M3.6. Настройки актёра/токена:** готово — портрет, картинка токена, AssetBrowser, владельцы, публичность, портрет в шапке листа.
 - **M3.7. Отличия d8/d4 и НПЦ:** готово — выбор d8/d4 при броске, +1 ОС за d4 игроку / +d6 в Doom Pool или +1 ОС мастера у НПЦ; признак НПЦ; ресурс НПЦ (Doom Pool или ОС мастера); 1 у НПЦ — возможности (мастер применяет вручную); доп. трейты и третий кубик — за ресурс.
+- **0.3.0. Трейты сцены, гибкие хитчи, пресет мира:** готово — трейты сцены (модалка мастера, выбор в бросках игрока/НПЦ и в «Оппозиции», бесплатно); хитчи/возможности переключаются, любой невыбранный кубик можно назначить хитчем/возможностью, у мастера — GM-откат хитчей игрока в карточке чата; живой собственный пресет мира (Отличия, фиксированные/открытые трейт-сеты, трекеры, select-поля, списки, состояния, экспорт/импорт JSON; новые персонажи по умолчанию с ним); встроенный `jade-empire` удалён, система нейтральна, «Нефритовая Империя» — JSON-шаблон для импорта.
 - **M4. Упаковка и публикация (отложено):**
   - финальная вычитка README/AGENTS/плана (сделано в 0.2.0, поддерживать);
   - сборка релизного zip папки `dist/`, тег версии, GitHub Release;
@@ -65,12 +70,11 @@
   - чек-лист ручной приёмки после обновлений VTTG (доверие, перезапуск мира, ключевые сценарии).
 - **M5. Дальше (бэклог):**
   - `rollRequests` — мастер просит игрока бросить;
-  - SFX/Лимиты как структурированные записи с кнопками применения;
-  - автоматизация техник/медитации/прорыва предела;
   - Crisis Pools как опциональная фича;
   - компендиум НПЦ/контент-пак (возможно отдельным VTTG-модулем);
   - автоматизация использования возможностей игроками;
   - тип «существо/НПЦ» отдельно от обычного актёра (сейчас НПЦ — флаг актёра).
+  - *(Автоматизация техник/медитации/прорыва предела и SFX/Лимитов сознательно не делается: списки пресета мира — простые данные, кубики применяются вручную.)*
 
 ## Публичность и лицензия
 
@@ -90,4 +94,4 @@
 
 ## Следующий шаг
 
-M4 (релизный zip, тег, GitHub Release, манифест для установки по ссылке) отложен по решению на этапе 0.2.0: состояние зафиксировано в git без релиза. Дальше — M5 по бэклогу (что первым — обсудить).
+M4 (релизный zip, тег, GitHub Release, манифест для установки по ссылке) отложен по решению на этапе 0.2.0 — версия 0.3.0 также фиксируется в git без релиза. Дальше — M5 по бэклогу (что первым — обсудить).

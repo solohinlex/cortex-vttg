@@ -2,52 +2,104 @@
  * Реестр пресетов Cortex Prime.
  *
  * Ядро и UI обращаются к пресетам только через этот реестр, не импортируя
- * конкретные хаки напрямую.
+ * конкретные хаки напрямую. Встроенный базовый пресет — `custom` (Cortex
+ * Prime); собственный пресет мира (`world`) живёт в записи мира и
+ * передаётся контекстом.
  */
-import { BASE_PRESET_ID, basePreset } from './base.js';
-import { jadeEmpirePreset } from './jade-empire.js';
+import { basePreset } from './base.js';
+import {
+  WORLD_PRESET_ID,
+  createWorldDefaults,
+  normalizeWorldPreset,
+  worldPreset,
+} from './world.js';
 
-/** Порядок пресетов в списке выбора на листе. */
-export const PRESETS = [basePreset, jadeEmpirePreset];
+/** Встроенные пресеты в списке выбора на листе. */
+export const PRESETS = [basePreset];
 
-export const DEFAULT_PRESET_ID = BASE_PRESET_ID;
+/**
+ * @param {unknown} [worldPresetValue]
+ * @returns {{ id: string, label: string }[]}
+ */
+export function listPresets(worldPresetValue) {
+  const list = PRESETS.map(({ id, label }) => ({ id, label }));
 
-/** @returns {{ id: string, label: string }[]} */
-export function listPresets() {
-  return PRESETS.map(({ id, label }) => ({ id, label }));
-}
+  if (worldPresetValue) {
+    list.push({
+      id: WORLD_PRESET_ID,
+      label: normalizeWorldPreset(worldPresetValue).label,
+    });
+  }
 
-/** @param {unknown} id */
-export function getPreset(id) {
-  return PRESETS.find((preset) => preset.id === id) ?? basePreset;
-}
-
-/** @param {Record<string, unknown>} [data] */
-export function normalizeActorSystem(data) {
-  const source = data && typeof data === 'object' ? data : {};
-
-  return getPreset(source.preset).normalizeSystem(source);
-}
-
-/** @param {Record<string, unknown>} [system] */
-export function collectTraitSets(system) {
-  const source = system && typeof system === 'object' ? system : {};
-
-  return getPreset(source.preset).buildTraitSets(source);
-}
-
-/** @param {Record<string, unknown>} [system] */
-export function collectOppositionTraits(system) {
-  const source = system && typeof system === 'object' ? system : {};
-
-  return getPreset(source.preset).oppositionTraits(source);
+  return list;
 }
 
 /**
- * Шаблон нового персонажа (без id) — базовый Cortex Prime.
+ * @param {unknown} id
+ * @param {unknown} [worldPresetValue]
+ */
+export function getPreset(id, worldPresetValue) {
+  if (id === WORLD_PRESET_ID) {
+    return {
+      ...worldPreset,
+      label: worldPresetValue ? normalizeWorldPreset(worldPresetValue).label : worldPreset.label,
+    };
+  }
+
+  return PRESETS.find((preset) => preset.id === id) ?? basePreset;
+}
+
+/**
+ * @param {Record<string, unknown>} [context]
+ */
+function readWorldPreset(context) {
+  return context && typeof context === 'object' && context.worldPreset
+    ? context.worldPreset
+    : null;
+}
+
+/**
+ * @param {Record<string, unknown>} [data]
+ * @param {{ worldPreset?: unknown }} [context]
+ */
+export function normalizeActorSystem(data, context = {}) {
+  const source = data && typeof data === 'object' ? data : {};
+  const worldPresetValue = readWorldPreset(context);
+
+  return getPreset(source.preset, worldPresetValue).normalizeSystem(source, worldPresetValue);
+}
+
+/**
+ * @param {Record<string, unknown>} [system]
+ * @param {{ worldPreset?: unknown }} [context]
+ */
+export function collectTraitSets(system, context = {}) {
+  const source = system && typeof system === 'object' ? system : {};
+  const worldPresetValue = readWorldPreset(context);
+
+  return getPreset(source.preset, worldPresetValue).buildTraitSets(source, worldPresetValue);
+}
+
+/**
+ * Шаблон нового персонажа (без id): пресет мира, если он задан, иначе
+ * базовый Cortex Prime.
+ * @param {{ worldPreset?: unknown }} [context]
  * @returns {Record<string, unknown>}
  */
-export function createDefaultActorTemplate() {
+export function createDefaultActorTemplate(context = {}) {
+  const worldPresetValue = readWorldPreset(context);
+
+  if (worldPresetValue) {
+    return {
+      entityType: 'actor',
+      actorType: 'character',
+      name: 'Новый персонаж',
+      system: normalizeActorSystem(createWorldDefaults(worldPresetValue), {
+        worldPreset: worldPresetValue,
+      }),
+    };
+  }
+
   return {
     entityType: 'actor',
     actorType: 'character',

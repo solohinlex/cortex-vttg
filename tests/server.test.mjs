@@ -96,6 +96,66 @@ test('handleClientEvent: выключенная фича, неверные со�
   assert.equal(writes[0].value.dice.length, 32);
 });
 
+test('handleClientEvent сохраняет пресет мира в общей записи', () => {
+  const worldPreset = { label: 'Мой хак', distinctions: { count: 2 } };
+  const { api, writes } = createFakeApi({
+    current: { dice: ['d8'], worldPreset },
+  });
+  const system = new CortexPrimeSystem();
+
+  system.init(api);
+  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 1 });
+
+  assert.deepEqual(writes[0].value, {
+    dice: ['d8', 'd6'],
+    worldPreset,
+  });
+});
+
+test('пресет мира: шаблон нового актёра и нормализация', () => {
+  const worldPreset = {
+    label: 'Мой хак',
+    distinctions: { label: 'Черты', count: 2 },
+    traitSets: [
+      {
+        id: 'attrs',
+        label: 'Атрибуты',
+        mode: 'fixed',
+        traits: [{ id: 'str', label: 'Сила', die: 'd8' }],
+      },
+    ],
+    trackers: [{ id: 'track', label: 'Трек', count: 3 }],
+    fields: [{ id: 'fate', label: 'Судьба', type: 'number', default: 0 }],
+  };
+  const { api } = createFakeApi({ current: { dice: ['d6', 'd6'], worldPreset } });
+  const system = new CortexPrimeSystem();
+
+  system.init(api);
+  const actor = system.createDefaultActor();
+
+  assert.equal(actor.system.preset, 'world');
+  assert.equal(actor.system.distinctions.length, 2);
+  assert.deepEqual(actor.system.worldFixedSets, { attrs: {} });
+  assert.deepEqual(actor.system.worldTrackers, { track: 0 });
+  assert.equal(actor.system.worldFields.fate, 0);
+
+  actor.system.worldFields = { fate: 4 };
+  actor.system.worldFixedSets = { attrs: { str: 'd10' } };
+  actor.system.worldTrackers = { track: 2 };
+
+  const normalized = system.normalizeActor({ ...actor, system: actor.system });
+
+  assert.equal(normalized.system.preset, 'world');
+  assert.equal(normalized.system.distinctions.length, 2);
+  assert.equal(normalized.system.worldFields.fate, 4);
+  assert.equal(normalized.system.worldFixedSets.attrs.str, 'd10');
+  assert.equal(normalized.system.worldTrackers.track, 2);
+
+  const withoutPreset = new CortexPrimeSystem();
+
+  assert.equal(withoutPreset.createDefaultActor().system.preset, 'custom');
+});
+
 test('normalizeActor сохраняет признак НПЦ', () => {
   const system = new CortexPrimeSystem();
 

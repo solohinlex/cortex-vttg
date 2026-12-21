@@ -384,7 +384,11 @@ export function requiredTotalCount(usableCount, third = false) {
  * @returns {{ totalKeys: string[], effectKey: string | null }}
  */
 export function suggestRollSelection(rolled, options = {}) {
-  const usable = (rolled ?? []).filter((entry) => !entry.hitch);
+  const entries = rolled ?? [];
+  const activeHitchKeys = Array.isArray(options.hitchKeys)
+    ? new Set(options.hitchKeys)
+    : new Set(entries.filter((entry) => entry.hitch).map((entry) => entry.key));
+  const usable = entries.filter((entry) => !entry.hitch && !activeHitchKeys.has(entry.key));
   const required = requiredTotalCount(usable.length, Boolean(options.third));
 
   if (usable.length < 3) {
@@ -411,12 +415,20 @@ export function suggestRollSelection(rolled, options = {}) {
  * Проверяет и считает итог броска Cortex по выбранным кубикам.
  * Никогда не бросает: при неполном выборе возвращает valid: false и причину.
  *
+ * `hitchKeys` — ключи кубиков, которые считаются активными хитчами или
+ * возможностями. Если не передан, активны все выпавшие `1` (`entry.hitch`).
+ * Отмеченный хитчем кубик с другим значением исключается из доступных для
+ * суммы/эффекта; снятая отметка с `1` не возвращает его в сумму/эффект.
+ *
  * @param {{ key: string, die: string, sides: number, value: number, hitch: boolean }[]} rolled
- * @param {{ totalKeys?: string[], effectKey?: string | null, third?: boolean }} [selection]
+ * @param {{ totalKeys?: string[], effectKey?: string | null, third?: boolean, hitchKeys?: string[] }} [selection]
  * @returns {{
  *   valid: boolean,
  *   error: string | null,
  *   hitches: number,
+ *   ignoredHitches: number,
+ *   extraHitches: number,
+ *   hitchKeys: string[],
  *   usableCount: number,
  *   requiredTotal: number,
  *   requiredEffect: boolean,
@@ -430,9 +442,31 @@ export function suggestRollSelection(rolled, options = {}) {
  */
 export function evaluateCortexSelection(rolled, selection = {}) {
   const entries = rolled ?? [];
-  const usable = entries.filter((entry) => !entry.hitch);
-  const hitches = entries.filter((entry) => entry.hitch).length;
+  const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
+  const activeHitchSet = new Set();
+
+  if (Array.isArray(selection.hitchKeys)) {
+    for (const key of selection.hitchKeys) {
+      if (entryByKey.has(key)) {
+        activeHitchSet.add(key);
+      }
+    }
+  } else {
+    for (const entry of entries) {
+      if (entry.hitch) {
+        activeHitchSet.add(entry.key);
+      }
+    }
+  }
+
+  const baseHitches = entries.filter((entry) => entry.hitch);
+  const hitches = activeHitchSet.size;
+  const ignoredHitches = baseHitches.filter((entry) => !activeHitchSet.has(entry.key)).length;
+  const extraHitches = [...activeHitchSet].filter((key) => !entryByKey.get(key)?.hitch).length;
+  const hitchKeys = [...activeHitchSet];
+  const usable = entries.filter((entry) => !entry.hitch && !activeHitchSet.has(entry.key));
   const requiredTotal = requiredTotalCount(usable.length, Boolean(selection.third));
+  const hitchInfo = { hitches, ignoredHitches, extraHitches, hitchKeys };
 
   if (usable.length < 3) {
     const totalDice = usable.map((entry) => ({ key: entry.key, die: entry.die, value: entry.value }));
@@ -440,7 +474,7 @@ export function evaluateCortexSelection(rolled, selection = {}) {
     return {
       valid: true,
       error: null,
-      hitches,
+      ...hitchInfo,
       usableCount: usable.length,
       requiredTotal,
       requiredEffect: false,
@@ -495,7 +529,7 @@ export function evaluateCortexSelection(rolled, selection = {}) {
   return {
     valid: error === null,
     error,
-    hitches,
+    ...hitchInfo,
     usableCount: usable.length,
     requiredTotal,
     requiredEffect,

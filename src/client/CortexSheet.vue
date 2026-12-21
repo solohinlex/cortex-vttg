@@ -8,11 +8,16 @@
 import { computed, ref, watch } from 'vue';
 import { emitEntityChange } from '@/core/entityUtils';
 import { useModalManager } from '@/shared_ui/composables/useModalManager';
+import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useWorldStore } from '@/stores/worldStore';
 import {
   getPreset,
   listPresets,
   normalizeActorSystem,
+  readWorldPresetFromRecord,
+  WORLD_PRESET_ID,
+  WORLD_PRESET_OWNER_ID,
+  WORLD_RECORD_SCOPE,
 } from '../../rules.js';
 import { getPresetSections } from './presets/index.js';
 import { resolveAssetUrl } from './utils/assetUrl.js';
@@ -40,8 +45,12 @@ const emit = defineEmits(['update:open', 'save', 'close', 'bring-to-front', 'upd
 
 const modalManager = useModalManager();
 const worldStore = useWorldStore();
+const recordsStore = useSystemRecordsStore();
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
+
+const worldRecord = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
+const worldPreset = computed(() => readWorldPresetFromRecord(worldRecord.value));
 
 const draft = ref(null);
 const base = ref(null);
@@ -51,7 +60,15 @@ const status = ref('');
 const statusIsError = ref(false);
 const isRollOpen = ref(false);
 
-const presetOptions = listPresets();
+const presetOptions = computed(() => {
+  const options = listPresets(worldPreset.value);
+
+  if (draft.value?.system?.preset === WORLD_PRESET_ID && !worldPreset.value) {
+    options.push({ id: WORLD_PRESET_ID, label: 'Пресет мира (не задан)' });
+  }
+
+  return options;
+});
 
 const actorFromWorld = computed(() => {
   const id = props.actorId || createdId.value;
@@ -68,7 +85,7 @@ function toDraft(actor) {
     entityType: 'actor',
     actorType,
     name: typeof source.name === 'string' && source.name.trim() ? source.name : 'Новый персонаж',
-    system: normalizeActorSystem(source.system),
+    system: normalizeActorSystem(source.system, { worldPreset: worldPreset.value }),
   };
 }
 
@@ -145,8 +162,16 @@ watch(
 );
 
 const system = computed(() => draft.value?.system ?? {});
-const preset = computed(() => getPreset(system.value.preset));
+const preset = computed(() => getPreset(system.value.preset, worldPreset.value));
 const presetSections = computed(() => getPresetSections(system.value.preset));
+
+watch(worldPreset, (next) => {
+  if (!draft.value || draft.value.system?.preset !== WORLD_PRESET_ID) {
+    return;
+  }
+
+  draft.value.system = normalizeActorSystem(draft.value.system, { worldPreset: next });
+});
 
 const portraitFailed = ref(false);
 const portraitUrl = computed(() => {
@@ -168,7 +193,10 @@ function setPreset(event) {
 
   const presetId = event.target.value;
 
-  draft.value.system = normalizeActorSystem({ ...draft.value.system, preset: presetId });
+  draft.value.system = normalizeActorSystem(
+    { ...draft.value.system, preset: presetId },
+    { worldPreset: worldPreset.value },
+  );
 }
 
 function close() {
@@ -391,7 +419,7 @@ async function save() {
           </div>
         </div>
 
-        <component :is="presetSections" :system="draft.system" />
+        <component :is="presetSections" :system="draft.system" :world-preset="worldPreset" />
 
         <div class="cortex-section">
           <div class="cortex-section__head">

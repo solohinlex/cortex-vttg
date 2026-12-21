@@ -8,13 +8,27 @@
 
 /* global VTTSystems */
 import { SYSTEM_ID, SYSTEM_NAME, SYSTEM_VERSION } from './consts.js';
+import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import CortexSheet from './CortexSheet.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
 import DoomPoolModal from './features/doom-pool/DoomPoolModal.vue';
 import OppositionModal from './features/opposition/OppositionModal.vue';
+import SceneTraitsModal from './features/scene/SceneTraitsModal.vue';
+import WorldPresetModal from './features/world/WorldPresetModal.vue';
+import {
+  PLAYER_HITCHES_KIND,
+  parseHitchPayload,
+} from './features/rolls/hitchPayload.js';
+import { undoPlayerHitches } from './features/rolls/playerHitches.js';
 import { setSystemApi } from './systemApi.js';
-import { createDefaultActorTemplate, DOOM_POOL_SETTING_KEY } from '../../rules.js';
+import {
+  createDefaultActorTemplate,
+  DOOM_POOL_SETTING_KEY,
+  readWorldPresetFromRecord,
+  WORLD_PRESET_OWNER_ID,
+  WORLD_RECORD_SCOPE,
+} from '../../rules.js';
 import './system.css';
 
 VTTSystems.register(SYSTEM_ID, (api) => {
@@ -25,9 +39,24 @@ VTTSystems.register(SYSTEM_ID, (api) => {
     name: SYSTEM_NAME,
     version: SYSTEM_VERSION,
 
-    /** Шаблон нового персонажа (без id). */
+    /** Шаблон нового персонажа (без id): пресет мира, если он задан. */
     createDefaultActor() {
-      return createDefaultActorTemplate();
+      let context = {};
+
+      try {
+        const recordsStore = useSystemRecordsStore(api.pinia);
+        const preset = readWorldPresetFromRecord(
+          recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID),
+        );
+
+        if (preset) {
+          context = { worldPreset: preset };
+        }
+      } catch {
+        context = {};
+      }
+
+      return createDefaultActorTemplate(context);
     },
   });
 
@@ -42,6 +71,35 @@ VTTSystems.register(SYSTEM_ID, (api) => {
   api.modal('ActorSettingsModal', ActorSettingsModal);
   api.modal('DoomPoolModal', DoomPoolModal);
   api.modal('OppositionModal', OppositionModal);
+  api.modal('SceneTraitsModal', SceneTraitsModal);
+  api.modal('WorldPresetModal', WorldPresetModal);
+
+  if (typeof api.chatFollowUpActions === 'function') {
+    api.chatFollowUpActions({
+      kind: PLAYER_HITCHES_KIND,
+      actions: [
+        {
+          id: 'ignore-hitches',
+          label: 'Не учитывать хитчи',
+          icon: 'tabler:arrow-back-up',
+          gmOnly: true,
+          view: (followUp) => {
+            const payload = parseHitchPayload(followUp?.payload);
+
+            if (!payload || payload.undone || !(Number(payload.hitches) > 0)) {
+              return { hidden: true };
+            }
+
+            return {
+              label: `Не учитывать хитчи (${payload.hitches})`,
+              tooltip: 'Откатить +ОС игроку и кубики d6 в Doom Pool',
+            };
+          },
+          run: ({ message, followUp }) => undoPlayerHitches({ api, message, followUp }),
+        },
+      ],
+    });
+  }
 
   const { openModal } = api.modalManager();
 
@@ -71,7 +129,22 @@ VTTSystems.register(SYSTEM_ID, (api) => {
           });
         }
 
+        buttons.push({
+          id: 'scene-traits',
+          icon: 'tabler:flame',
+          label: 'Трейты сцены',
+          tooltip: isGM ? 'Трейты текущей сцены' : 'Трейты сцены (просмотр)',
+          onClick: () => openModal('SceneTraitsModal', {}),
+        });
+
         if (isGM) {
+          buttons.push({
+            id: 'world-preset',
+            icon: 'tabler:book-2',
+            label: 'Пресет мира',
+            tooltip: 'Собственный пресет мира',
+            onClick: () => openModal('WorldPresetModal', {}),
+          });
           buttons.push({
             id: 'opposition',
             icon: 'tabler:swords',

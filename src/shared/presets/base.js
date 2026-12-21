@@ -112,16 +112,10 @@ export function buildBaseTraitSets(system) {
   return sets;
 }
 
-/** В оппозицию против персонажа базовый пресет ничего не отправляет. */
-function baseOppositionTraits() {
-  return [];
-}
-
 export const basePreset = {
   id: BASE_PRESET_ID,
   label: BASE_PRESET_LABEL,
   createDefaults: createBaseDefaults,
   normalizeSystem: normalizeBaseSystem,
   buildTraitSets: buildBaseTraitSets,
-  oppositionTraits: baseOppositionTraits,
 };

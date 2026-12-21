@@ -21,6 +21,7 @@ const HOST_MODULES = [
   '@/shared_ui/consts',
   '@/shared_ui/components/AssetBrowser.vue',
   '@/stores/chatStore',
+  '@/system-runtime/activeSocket',
   '@/stores/diceRollerStore',
   '@/stores/systemSettingsStore',
   '@/stores/systemRecordsStore',

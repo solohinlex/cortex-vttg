@@ -30,10 +30,6 @@
   gap: 12px;
 }
 
-.cortex-sheet__grid--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .cortex-sheet__footer {
   display: flex;
   align-items: center;
@@ -90,8 +86,7 @@
   width: 100%;
 }
 
-.cortex-select,
-.cortex-text-input {
+.cortex-select {
   width: 100%;
   min-height: 32px;
   padding: 4px 8px;
@@ -101,11 +96,6 @@
   color: var(--ui-text, inherit);
   font: inherit;
   color-scheme: dark;
-}
-
-.cortex-text-input--small {
-  min-height: 28px;
-  padding: 2px 6px;
 }
 
 .cortex-row {
@@ -173,24 +163,6 @@
   gap: 6px;
   font-size: 0.8125rem;
   color: var(--ui-text-muted);
-}
-
-.cortex-tech-card {
-  border: 1px dashed var(--ui-border, rgba(255, 255, 255, 0.16));
-  border-radius: 8px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cortex-sheet__section {
-  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
 .cortex-error {

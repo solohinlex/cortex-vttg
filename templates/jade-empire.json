@@ -1,0 +1,129 @@
+{
+  "label": "Нефритовая Империя",
+  "distinctions": {
+    "label": "Отличия",
+    "count": 3
+  },
+  "traitSets": [
+    {
+      "id": "elements",
+      "label": "Первоэлементы",
+      "mode": "fixed",
+      "traits": [
+        { "id": "element-wood", "label": "Дерево", "die": "d6" },
+        { "id": "element-fire", "label": "Огонь", "die": "d6" },
+        { "id": "element-earth", "label": "Земля", "die": "d6" },
+        { "id": "element-metal", "label": "Металл", "die": "d6" },
+        { "id": "element-water", "label": "Вода", "die": "d6" }
+      ]
+    },
+    { "id": "skills", "label": "Навыки", "mode": "open" },
+    { "id": "arts", "label": "Магические искусства", "mode": "open" },
+    { "id": "service", "label": "Служба", "mode": "open" },
+    { "id": "possessions", "label": "Имущество", "mode": "open" }
+  ],
+  "trackers": [
+    { "id": "stepTrack", "label": "Трекер ступени", "count": 10 }
+  ],
+  "fields": [
+    {
+      "id": "path",
+      "label": "Путь",
+      "type": "select",
+      "options": [
+        { "value": "minor", "label": "Малый" },
+        { "value": "demonic", "label": "Демонический" }
+      ],
+      "default": "minor"
+    },
+    {
+      "id": "step",
+      "label": "Ступень",
+      "type": "select",
+      "options": [
+        { "value": "mortal", "label": "Смертный (d4)" },
+        { "value": "body", "label": "Тело (d6)" },
+        { "value": "desire", "label": "Желания (d8)" },
+        { "value": "aspiration", "label": "Стремления (d8)" },
+        { "value": "heart", "label": "Сердце (d10)" },
+        { "value": "word", "label": "Слово (d10)" },
+        { "value": "gaze", "label": "Взор (d10)" },
+        { "value": "revelation", "label": "Откровение (d12)" },
+        { "value": "arhat", "label": "Архат (d12)" }
+      ],
+      "default": "mortal"
+    },
+    {
+      "id": "magicCap",
+      "label": "Потолок магии",
+      "type": "die",
+      "default": "d4"
+    },
+    {
+      "id": "practice",
+      "label": "Практика ступени",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "meditation",
+      "label": "Медитация",
+      "type": "textarea",
+      "default": ""
+    },
+    {
+      "id": "breakthrough",
+      "label": "Прорыв предела",
+      "type": "textarea",
+      "default": ""
+    }
+  ],
+  "lists": [
+    {
+      "id": "relations",
+      "label": "Отношения",
+      "columns": [
+        { "id": "who", "label": "Кто", "type": "text" },
+        { "id": "die", "label": "Кубик", "type": "die" },
+        {
+          "id": "sign",
+          "label": "Отношение",
+          "type": "select",
+          "options": [
+            { "value": "favorable", "label": "Благоволит" },
+            { "value": "neutral", "label": "Нейтрально" },
+            { "value": "angry", "label": "Злится" }
+          ]
+        },
+        { "id": "note", "label": "Заметка", "type": "text" }
+      ]
+    },
+    {
+      "id": "techniques",
+      "label": "Личные техники",
+      "columns": [
+        { "id": "name", "label": "Название", "type": "text" },
+        { "id": "basis", "label": "Основа", "type": "text" },
+        { "id": "die", "label": "Кубик", "type": "die" },
+        { "id": "tags", "label": "Теги", "type": "text" },
+        { "id": "property", "label": "Свойство", "type": "text" },
+        { "id": "sfx", "label": "SFX", "type": "textarea" },
+        { "id": "limit", "label": "Лимит", "type": "text" }
+      ]
+    },
+    {
+      "id": "consumables",
+      "label": "Расходники",
+      "columns": [
+        { "id": "name", "label": "Название", "type": "text" },
+        { "id": "count", "label": "Количество", "type": "number" },
+        { "id": "note", "label": "Заметка", "type": "text" }
+      ]
+    }
+  ],
+  "states": [
+    { "id": "qi", "label": "Мутная ци" },
+    { "id": "physical", "label": "Телесная" },
+    { "id": "mental", "label": "Ментальная" }
+  ]
+}
