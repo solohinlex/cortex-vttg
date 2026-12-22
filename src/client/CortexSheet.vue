@@ -49,6 +49,23 @@ const recordsStore = useSystemRecordsStore();
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 
+/**
+ * Контейнеры system, которых могло не быть у старых актёров до появления
+ * новых пресетов/состояний. Их отправляем как `set` целиком: сервер не
+ * применяет вложенные операции к отсутствующему ключу.
+ */
+const MIGRATION_CONTAINER_KEYS = [
+  'states',
+  'customSets',
+  'worldFixedSets',
+  'worldOpenSets',
+  'worldFields',
+  'worldTrackers',
+  'worldLists',
+  'worldStateValues',
+  'worldCustomStates',
+];
+
 const worldRecord = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
 const worldPreset = computed(() => readWorldPresetFromRecord(worldRecord.value));
 
@@ -312,9 +329,25 @@ async function save() {
       }
 
       const currentBase = base.value ?? draft.value;
+      const patchBase = cleanForWrite(currentBase);
+
+      // Старые актёры могли быть сохранены до появления новых контейнеров
+      // системы (состояния, мировой пресет и т.п.): сервер не применяет
+      // вложенные операции к отсутствующему ключу. Эти поля отправляем как
+      // `set` целиком, чтобы патч работал и для старых данных.
+      if (patchBase.system && typeof patchBase.system === 'object') {
+        const patchSystem = { ...patchBase.system };
+
+        for (const key of MIGRATION_CONTAINER_KEYS) {
+          delete patchSystem[key];
+        }
+
+        patchBase.system = patchSystem;
+      }
+
       const outcome = await emitEntityChange(
         props.socket,
-        cleanForWrite(currentBase),
+        patchBase,
         payload,
       );
 

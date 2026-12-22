@@ -1,0 +1,16 @@
+{
+  "id": "cortex-prime-core",
+  "name": "Cortex Prime — базовые правила",
+  "readOnly": true,
+  "sources": [
+    {
+      "key": "core",
+      "name": "Базовые правила Cortex Prime (своё изложение)",
+      "nameEn": "Cortex Prime core rules (original summary)",
+      "abbreviation": "CORE"
+    }
+  ],
+  "sections": [
+    "glossary"
+  ]
+}

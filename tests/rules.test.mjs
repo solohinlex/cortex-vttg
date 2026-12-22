@@ -20,6 +20,7 @@ import {
   takeLowestDoomDie,
   buildPoolDice,
   buildPoolFormula,
+  collectActorStates,
   collectTraitSets,
   createWorldDefaults,
   computePlotPointChange,
@@ -356,6 +357,7 @@ test('пресеты: встроенный только базовый, Jade б�
   assert.equal(template.system.plotPoints, 1);
   assert.equal(template.system.distinctions.length, 3);
   assert.deepEqual(template.system.customSets, []);
+  assert.deepEqual(template.system.states, []);
   assert.deepEqual(listPresets(createEmptyWorldPreset()).map((p) => p.id), ['custom', 'world']);
 });
 
@@ -643,4 +645,106 @@ test('Doom Pool: добавление d6 за хитчи и операции п�
   assert.equal(hasCriticalDoomPool(['d12', 'd6']), false);
   assert.equal(formatDoomPool(['d6', 'd6', 'd8']), '2d6 + d8');
   assert.equal(formatDoomPool([]), 'пусто');
+});
+
+test('базовый пресет: личные состояния нормализуются и собираются для броска', () => {
+  const normalized = normalizeActorSystem({
+    preset: 'custom',
+    states: [
+      { id: 'st1', label: ' Вдохновение ', die: 'd8', permanent: true, note: 'до конца сцены' },
+      { label: 'Усталость', die: 'd20', permanent: 0, note: 42 },
+      { id: 'empty', label: '   ', die: 'd6' },
+    ],
+  });
+
+  assert.equal(normalized.states.length, 3);
+  assert.deepEqual(normalized.states[0], {
+    id: 'st1',
+    label: ' Вдохновение ',
+    die: 'd8',
+    permanent: true,
+    note: 'до конца сцены',
+  });
+  assert.equal(normalized.states[1].id, 'state-2');
+  assert.equal(normalized.states[1].die, null);
+  assert.equal(normalized.states[1].permanent, false);
+  assert.equal(normalized.states[1].note, '');
+
+  const states = collectActorStates(normalized);
+
+  assert.deepEqual(states.map((state) => [state.id, state.label, state.die, state.kind]), [
+    ['st1', 'Вдохновение', 'd8', 'base'],
+    ['state-2', 'Усталость', null, 'base'],
+  ]);
+  assert.deepEqual(collectActorStates({ preset: 'custom' }), []);
+});
+
+test('состояния пресета мира собираются вместе со своими', () => {
+  const worldPreset = {
+    states: [
+      { id: 'qi', label: 'Мутная ци' },
+      { id: 'mental', label: 'Ментальная' },
+    ],
+  };
+  const system = normalizeActorSystem({
+    preset: 'world',
+    worldStateValues: {
+      qi: { die: 'd8', permanent: true, note: 'ритуал' },
+      mental: { die: null, permanent: false, note: '' },
+    },
+    worldCustomStates: [
+      { id: 'cs1', label: ' Ошеломлён ', die: 'd6', permanent: false, note: 'до конца сцены' },
+      { id: 'cs2', label: '', die: 'd8' },
+    ],
+  }, { worldPreset });
+
+  const states = collectActorStates(system, { worldPreset });
+
+  assert.deepEqual(states.map((state) => [state.id, state.label, state.die, state.kind]), [
+    ['qi', 'Мутная ци', 'd8', 'preset'],
+    ['mental', 'Ментальная', null, 'preset'],
+    ['cs1', 'Ошеломлён', 'd6', 'custom'],
+  ]);
+  assert.equal(states[0].permanent, true);
+  assert.equal(states[0].note, 'ритуал');
+  assert.equal(states[2].note, 'до конца сцены');
+});
+
+test('состояния в пуле: первый в сете бесплатен, следующие за ОС; сеты раздельные', () => {
+  const sets = [
+    {
+      id: 'states:self',
+      label: 'Свои состояния',
+      kind: 'state',
+      traits: [
+        { id: 's1', label: 'Вдохновение', die: 'd8' },
+        { id: 's2', label: 'Усталость', die: 'd6' },
+      ],
+    },
+    {
+      id: 'states:target',
+      label: 'Состояния цели',
+      kind: 'state',
+      traits: [
+        { id: 't1', label: 'Ошеломлён', die: 'd10' },
+      ],
+    },
+  ];
+  const pool = buildPoolDice({
+    sets,
+    selectedBySet: {
+      'states:self': ['s1', 's2'],
+      'states:target': ['t1'],
+    },
+  });
+
+  assert.deepEqual(
+    pool.map((entry) => [entry.die, entry.label, entry.source, entry.ppCost]),
+    [
+      ['d8', 'Вдохновение', 'Свои состояния', 0],
+      ['d6', 'Усталость', 'Свои состояния', 1],
+      ['d10', 'Ошеломлён', 'Состояния цели', 0],
+    ],
+  );
+  assert.equal(poolPlotPointCost(pool), 1);
 });

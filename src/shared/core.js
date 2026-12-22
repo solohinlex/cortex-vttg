@@ -179,6 +179,33 @@ export function normalizeTraitList(value, prefix) {
 }
 
 /**
+ * Нормализует личные состояния актёра (базовый пресет): список с кубиком,
+ * признаком «Стойкая» и заметкой. Элементы без подписи сохраняются, чтобы
+ * редактор не терял строку во время ввода.
+ *
+ * @param {unknown} value
+ * @param {string} [prefix]
+ * @returns {{ id: string, label: string, die: string | null, permanent: boolean, note: string }[]}
+ */
+export function normalizeStateList(value, prefix = 'state') {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.map((item, index) => {
+    const source = item && typeof item === 'object' ? item : {};
+
+    return {
+      id: typeof source.id === 'string' && source.id ? source.id : `${prefix}-${index + 1}`,
+      label: typeof source.label === 'string' ? source.label : '',
+      die: isDie(source.die) ? source.die : null,
+      permanent: Boolean(source.permanent),
+      note: typeof source.note === 'string' ? source.note : '',
+    };
+  });
+}
+
+/**
  * Нормализует Отличия (универсальный обязательный сет Cortex Prime: 3 штуки).
  * @param {unknown} value
  * @returns {{ id: string, label: string, die: string }[]}

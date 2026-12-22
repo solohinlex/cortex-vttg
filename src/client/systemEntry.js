@@ -12,6 +12,9 @@ import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import CortexSheet from './CortexSheet.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
+import CompendiumDataModal from './features/compendium/CompendiumDataModal.vue';
+import GlossaryDetailModal from './features/compendium/GlossaryDetailModal.vue';
+import GlossaryListItem from './features/compendium/GlossaryListItem.vue';
 import DoomPoolModal from './features/doom-pool/DoomPoolModal.vue';
 import OppositionModal from './features/opposition/OppositionModal.vue';
 import SceneTraitsModal from './features/scene/SceneTraitsModal.vue';
@@ -67,12 +70,23 @@ VTTSystems.register(SYSTEM_ID, (api) => {
     component: CortexSheet,
   });
 
+  const { openModal } = api.modalManager();
+
   // Модалки мира/мастера: открываются через modalManager.openModal, не требуют листа.
   api.modal('ActorSettingsModal', ActorSettingsModal);
+  api.modal('CompendiumDataModal', CompendiumDataModal);
+  api.modal('GlossaryDetailModal', GlossaryDetailModal);
   api.modal('DoomPoolModal', DoomPoolModal);
   api.modal('OppositionModal', OppositionModal);
   api.modal('SceneTraitsModal', SceneTraitsModal);
   api.modal('WorldPresetModal', WorldPresetModal);
+
+  // Справочник правил: базовый компендиум системы (data/srd/glossary).
+  api.entityCard({
+    type: 'glossary',
+    listItemComponent: GlossaryListItem,
+    openDetail: (entry) => openModal('GlossaryDetailModal', { entry }),
+  });
 
   if (typeof api.chatFollowUpActions === 'function') {
     api.chatFollowUpActions({
@@ -100,8 +114,6 @@ VTTSystems.register(SYSTEM_ID, (api) => {
       ],
     });
   }
-
-  const { openModal } = api.modalManager();
 
   // Полка действий слева от хотбара: инструменты мира не привязаны к листу.
   if (typeof api.actionShelf === 'function') {

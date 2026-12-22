@@ -13,7 +13,7 @@ import {
   buildPoolFormula,
   buildSceneRecordScope,
   buildSceneTraitPoolEntries,
-  collectTraitSets,
+  collectActorStates,
   DEFAULT_DOOM_POOL,
   distributeRolledDice,
   DOOM_POOL_OWNER_ID,
@@ -29,6 +29,7 @@ import {
 import { getSystemApi } from '../../systemApi.js';
 import { useRollSelection } from '../../composables/useRollSelection.js';
 import ManualDiceEditor from '../../components/ManualDiceEditor.vue';
+import { buildRawRollCard, updateOrSendChatCard } from '../rolls/rollCard.js';
 
 const props = defineProps({
   open: Boolean,
@@ -56,7 +57,7 @@ const status = ref('');
 const selectedDoom = ref([]);
 const selectedSceneTraits = ref([]);
 const selectedActorId = ref('');
-const selectedTraits = ref([]);
+const selectedTargetStates = ref([]);
 const manualTraits = ref([]);
 const complications = ref([]);
 const targetInput = ref(null);
@@ -65,6 +66,10 @@ const activeFormula = ref('');
 const activeRawRollData = ref(null);
 const activeTarget = ref(null);
 const activeOppositionActorId = ref(null);
+const activeDoomPaid = ref([]);
+const activeTargetActorName = ref('');
+const activeTargetStateLabels = ref([]);
+const activeMessageId = ref(null);
 const rolledDice = ref([]);
 
 const doomEnabled = computed(() => settingsStore.getValue(DOOM_POOL_SETTING_KEY) === true);
@@ -92,10 +97,27 @@ const actors = computed(() => worldStore.currentWorld?.actors ?? []);
 const oppositionActor = computed(
   () => actors.value.find((actor) => actor.id === selectedActorId.value) ?? null,
 );
-const actorSets = computed(() => (
-  oppositionActor.value
-    ? collectTraitSets(oppositionActor.value.system ?? {}, { worldPreset: worldPreset.value })
+const targetActor = computed(() => oppositionActor.value);
+const targetStates = computed(() => (
+  targetActor.value
+    ? collectActorStates(targetActor.value.system ?? {}, { worldPreset: worldPreset.value })
+      .filter((state) => state.die)
     : []
+));
+
+const freeDoomPaymentDice = computed(() => doomDice.value
+  .map((die, index) => ({ die, index }))
+  .filter(({ index }) => !selectedDoom.value.includes(index)));
+const targetStateExtraCount = computed(() => Math.max(0, selectedTargetStates.value.length - 1));
+const targetStatePaymentDice = computed(() => (
+  freeDoomPaymentDice.value.slice(0, targetStateExtraCount.value)
+));
+const targetStatePaymentShort = computed(() => (
+  targetStateExtraCount.value > 0
+  && (!doomEnabled.value || targetStatePaymentDice.value.length < targetStateExtraCount.value)
+));
+const maxTargetStates = computed(() => (
+  doomEnabled.value ? 1 + freeDoomPaymentDice.value.length : 1
 ));
 
 function resetState() {
@@ -107,7 +129,7 @@ function resetState() {
   selectedDoom.value = doomDice.value.map((_, index) => index);
   selectedSceneTraits.value = [];
   selectedActorId.value = '';
-  selectedTraits.value = [];
+  selectedTargetStates.value = [];
   manualTraits.value = [];
   complications.value = [];
   targetInput.value = null;
@@ -116,6 +138,10 @@ function resetState() {
   activeRawRollData.value = null;
   activeTarget.value = null;
   activeOppositionActorId.value = null;
+  activeDoomPaid.value = [];
+  activeTargetActorName.value = '';
+  activeTargetStateLabels.value = [];
+  activeMessageId.value = null;
   rolledDice.value = [];
   clearSelection();
 }
@@ -169,29 +195,55 @@ function toggleDoom(index) {
     : [...selectedDoom.value, index];
 }
 
-function traitKey(set, trait) {
-  return `${set.id}:${trait.id}`;
+watch(selectedActorId, () => {
+  selectedTargetStates.value = [];
+  error.value = '';
+});
+
+watch(
+  targetStates,
+  (states) => {
+    const ids = new Set(states.map((state) => state.id));
+
+    selectedTargetStates.value = selectedTargetStates.value.filter((id) => ids.has(id));
+  },
+  { deep: true },
+);
+
+watch(
+  maxTargetStates,
+  (limit) => {
+    if (selectedTargetStates.value.length > limit) {
+      selectedTargetStates.value = selectedTargetStates.value.slice(0, limit);
+    }
+  },
+);
+
+function isTargetStateSelected(stateId) {
+  return selectedTargetStates.value.includes(stateId);
 }
 
-function isTraitSelected(set, trait) {
-  return selectedTraits.value.includes(traitKey(set, trait));
-}
-
-function toggleTrait(set, trait) {
+function toggleTargetState(stateId) {
   if (phase.value !== 'build') {
     return;
   }
 
-  const key = traitKey(set, trait);
+  if (selectedTargetStates.value.includes(stateId)) {
+    selectedTargetStates.value = selectedTargetStates.value.filter((id) => id !== stateId);
+    error.value = '';
+    return;
+  }
 
-  selectedTraits.value = selectedTraits.value.includes(key)
-    ? selectedTraits.value.filter((item) => item !== key)
-    : [...selectedTraits.value, key];
+  if (selectedTargetStates.value.length >= maxTargetStates.value) {
+    error.value = doomEnabled.value
+      ? 'Недостаточно свободных кубиков Doom Pool для дополнительных состояний цели.'
+      : 'Без Doom Pool можно выбрать только одно состояние цели.';
+    return;
+  }
+
+  error.value = '';
+  selectedTargetStates.value = [...selectedTargetStates.value, stateId];
 }
-
-watch(selectedActorId, () => {
-  selectedTraits.value = [];
-});
 
 const poolDice = computed(() => {
   const pool = [];
@@ -217,21 +269,21 @@ const poolDice = computed(() => {
     selectedSceneTraits.value,
   ));
 
-  if (oppositionActor.value) {
-    for (const set of actorSets.value) {
-      for (const trait of set.traits) {
-        if (!isTraitSelected(set, trait)) {
-          continue;
-        }
+  if (targetActor.value) {
+    const selectedIds = new Set(selectedTargetStates.value);
 
-        pool.push({
-          key: `actor:${traitKey(set, trait)}`,
-          die: trait.die,
-          label: `${set.label}: ${trait.label}`,
-          kind: 'trait',
-          ppCost: 0,
-        });
+    for (const state of targetStates.value) {
+      if (!selectedIds.has(state.id)) {
+        continue;
       }
+
+      pool.push({
+        key: `target-state:${state.id}`,
+        die: state.die,
+        label: `${targetActor.value.name}: ${state.label}`,
+        kind: 'target-state',
+        ppCost: 0,
+      });
     }
   }
 
@@ -259,7 +311,9 @@ const poolDice = computed(() => {
 });
 
 const parseFormula = computed(() => buildPoolFormula(poolDice.value));
-const canRoll = computed(() => poolDice.value.length > 0 && !rolling.value);
+const canRoll = computed(() => (
+  poolDice.value.length > 0 && !rolling.value && !targetStatePaymentShort.value
+));
 const {
   usableCount,
   selectionResult,
@@ -320,6 +374,12 @@ async function rollPool() {
     activeFormula.value = formula;
     activeRawRollData.value = raw;
     activeOppositionActorId.value = selectedActorId.value || null;
+    activeDoomPaid.value = targetStatePaymentDice.value.map(({ die }) => die);
+    activeTargetActorName.value = targetActor.value?.name ?? '';
+    activeTargetStateLabels.value = selectedTargetStates.value
+      .map((stateId) => targetStates.value.find((state) => state.id === stateId))
+      .filter(Boolean)
+      .map((state) => `${state.label} ${state.die}`);
     const parsedTarget = targetInput.value === null || targetInput.value === '' || targetInput.value === undefined
       ? null
       : Number(targetInput.value);
@@ -328,6 +388,25 @@ async function rollPool() {
       : null;
 
     const rolled = distributeRolledDice(pool, raw);
+
+    const rawCard = buildRawRollCard({
+      title: activeOppositionActorId.value
+        ? `${oppositionActor.value?.name ?? 'Цель'}: оппозиция`
+        : 'Мастер: оппозиция',
+      rolled,
+      speakerEntityId: activeOppositionActorId.value,
+    });
+
+    // Фиксируем бросок мастера в чате сразу: закрытие окна не отменит его.
+    const messageId = getSystemApi().chat().sendMessage(
+      rawCard.content,
+      'text',
+      undefined,
+      undefined,
+      rawCard.options,
+    );
+
+    activeMessageId.value = messageId ?? null;
 
     if (diceRollerStore.enable3dDice && diceRollerStore.isDiceBoxReady) {
       try {
@@ -355,7 +434,25 @@ async function rollPool() {
   }
 }
 
-function sendChatCard() {
+function subtractDice(pool, toRemove) {
+  const result = [...(pool ?? [])];
+
+  for (const die of toRemove ?? []) {
+    const index = result.indexOf(die);
+
+    if (index >= 0) {
+      result.splice(index, 1);
+    }
+  }
+
+  return result;
+}
+
+async function sendChatCard() {
+  if (done.value) {
+    return;
+  }
+
   const result = selectionResult.value;
 
   if (!result.valid) {
@@ -364,71 +461,130 @@ function sendChatCard() {
     return;
   }
 
-  const totalDiceText = result.totalDice.map((entry) => `${entry.die}=${entry.value}`).join(' + ') || '—';
-  const effectText = result.effectDice
-    ? `${result.effectDice.die}=${result.effectDice.value}`
-    : 'кубика не осталось (d4)';
-  const title = oppositionActor.value
-    ? `${oppositionActor.value.name}: оппозиция`
-    : 'Мастер: оппозиция';
-  const outcome = comparison.value;
-  const label = `${title}: сумма ${result.total}, эффект ${result.effectDie}${result.hitches > 0 ? ` · возможности: ${result.hitches}` : ''}`;
-  const rows = [
-    {
-      icon: 'tabler:sum',
-      name: 'Сумма',
-      value: String(result.total),
-      detail: totalDiceText,
-      accent: 'warning',
-    },
-    {
-      icon: 'tabler:star',
-      name: 'Эффект-кубик',
-      value: result.effectDie,
-      detail: effectText,
-      accent: 'primary',
-    },
-  ];
+  if (targetStatePaymentShort.value) {
+    error.value = doomEnabled.value
+      ? 'Недостаточно свободных кубиков Doom Pool для оплаты состояний цели.'
+      : 'Без Doom Pool можно выбрать только одно состояние цели.';
 
-  if (result.hitches > 0) {
-    rows.push({
-      icon: 'tabler:alert-triangle',
-      name: 'Возможности',
-      value: String(result.hitches),
-      detail: '1 у мастера — возможность; Doom Pool не растёт',
-      accent: 'warning',
-    });
+    return;
   }
 
-  if (outcome) {
-    rows.push({
-      icon: 'tabler:scale',
-      name: `Сумма действия: ${activeTarget.value}`,
-      value: outcome.oppositionWins ? 'Действие провалено' : 'Действие успешно',
-      detail: outcome.label,
-      accent: outcome.oppositionWins ? 'warning' : 'success',
-    });
+  error.value = '';
+  rolling.value = true;
+
+  try {
+    let paidNote = '';
+
+    if (activeDoomPaid.value.length > 0) {
+      const remaining = subtractDice(doomDice.value, activeDoomPaid.value);
+      const currentRecord = recordsStore.getRecord(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID);
+      const existing = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
+      const outcome = recordsStore.setRecord(
+        DOOM_POOL_SCOPE,
+        DOOM_POOL_OWNER_ID,
+        { ...existing, dice: remaining },
+        'all',
+      );
+
+      if (outcome && typeof outcome.then === 'function') {
+        await outcome;
+      }
+
+      paidNote = `Doom Pool: −${activeDoomPaid.value.length} (${activeDoomPaid.value.join(', ')})`;
+    }
+
+    const totalDiceText = result.totalDice.map((entry) => `${entry.die}=${entry.value}`).join(' + ') || '—';
+    const effectText = result.effectDice
+      ? `${result.effectDice.die}=${result.effectDice.value}`
+      : 'кубика не осталось (d4)';
+    const title = oppositionActor.value
+      ? `${oppositionActor.value.name}: оппозиция`
+      : 'Мастер: оппозиция';
+    const outcome = comparison.value;
+    const label = `${title}: сумма ${result.total}, эффект ${result.effectDie}${result.hitches > 0 ? ` · возможности: ${result.hitches}` : ''}`;
+    const rows = [
+      {
+        icon: 'tabler:sum',
+        name: 'Сумма',
+        value: String(result.total),
+        detail: totalDiceText,
+        accent: 'warning',
+      },
+      {
+        icon: 'tabler:star',
+        name: 'Эффект-кубик',
+        value: result.effectDie,
+        detail: effectText,
+        accent: 'primary',
+      },
+    ];
+
+    if (result.hitches > 0) {
+      rows.push({
+        icon: 'tabler:alert-triangle',
+        name: 'Возможности',
+        value: String(result.hitches),
+        detail: '1 у мастера — возможность; Doom Pool не растёт',
+        accent: 'warning',
+      });
+    }
+
+    if (activeTargetStateLabels.value.length > 0) {
+      rows.push({
+        icon: 'tabler:user',
+        name: `Состояния цели: ${activeTargetActorName.value}`,
+        value: String(activeTargetStateLabels.value.length),
+        detail: activeTargetStateLabels.value.join(', '),
+        accent: 'neutral',
+      });
+    }
+
+    if (outcome) {
+      rows.push({
+        icon: 'tabler:scale',
+        name: `Сумма действия: ${activeTarget.value}`,
+        value: outcome.oppositionWins ? 'Действие провалено' : 'Действие успешно',
+        detail: outcome.label,
+        accent: outcome.oppositionWins ? 'warning' : 'success',
+      });
+    }
+
+    const block = {
+      icon: 'tabler:swords',
+      title,
+      badge: {
+        label: `Сумма ${result.total} · эффект ${result.effectDie}`,
+        accent: result.hitches > 0 ? 'warning' : 'neutral',
+      },
+      rows,
+    };
+    const options = {
+      ...(activeOppositionActorId.value ? { speakerEntityId: activeOppositionActorId.value } : {}),
+      blocks: [block],
+    };
+
+    const card = {
+      content: label,
+      options,
+    };
+    const messageId = await updateOrSendChatCard(
+      getSystemApi().chat(),
+      activeMessageId.value,
+      card,
+    );
+
+    activeMessageId.value = messageId ?? activeMessageId.value;
+
+    done.value = true;
+    phase.value = 'done';
+    status.value = paidNote
+      ? `Результат подтверждён · ${paidNote}`
+      : 'Результат подтверждён';
+  } catch (sendError) {
+    error.value = sendError instanceof Error ? sendError.message : 'Не удалось отправить бросок в чат';
+  } finally {
+    rolling.value = false;
   }
-
-  const block = {
-    icon: 'tabler:swords',
-    title,
-    badge: {
-      label: `Сумма ${result.total} · эффект ${result.effectDie}`,
-      accent: result.hitches > 0 ? 'warning' : 'neutral',
-    },
-    rows,
-  };
-  const options = {
-    ...(activeOppositionActorId.value ? { speakerEntityId: activeOppositionActorId.value } : {}),
-    blocks: [block],
-  };
-
-  // Текстом с блоками, чтобы 3D-кубики не прокручивались вторым разом в чате.
-  getSystemApi().chat().sendMessage(label, 'text', undefined, undefined, options);
-  done.value = true;
-  phase.value = 'done';
-  status.value = 'Бросок отправлен в чат';
 }
 
 function close() {
@@ -500,36 +656,59 @@ function close() {
 
           <div class="cortex-section">
             <div class="cortex-section__head">
-              <h3 class="cortex-section__title">Противник</h3>
-              <span class="cortex-section__hint">выберите актёра или соберите пул вручную ниже</span>
+              <h3 class="cortex-section__title">Цель</h3>
+              <span class="cortex-section__hint">выберите цель — её состояния идут в пул оппозиции</span>
             </div>
             <select v-model="selectedActorId" class="cortex-select">
-              <option value="">— без противника (ручной пул) —</option>
+              <option value="">— без цели (ручной пул) —</option>
               <option v-for="actor in actors" :key="actor.id" :value="actor.id">
                 {{ actor.name }}
               </option>
             </select>
 
             <template v-if="oppositionActor">
-              <div v-for="set in actorSets" :key="set.id" class="cortex-list">
-                <span class="cortex-sheet__label">{{ set.label }}</span>
+              <div v-if="targetStates.length === 0" class="cortex-empty">
+                У цели нет состояний с кубиком.
+              </div>
+              <template v-else>
+                <div class="cortex-section__head">
+                  <span class="cortex-sheet__label">Состояния: {{ oppositionActor.name }}</span>
+                  <span v-if="targetStateExtraCount > 0" class="cortex-chip">
+                    доп. состояния: −{{ targetStateExtraCount }} куб. Doom Pool
+                  </span>
+                  <span v-else class="cortex-section__hint">
+                    {{ doomEnabled ? 'первое бесплатно; следующие — кубик Doom Pool' : 'без Doom Pool — только одно состояние' }}
+                  </span>
+                </div>
                 <div class="cortex-trait-grid">
                   <button
-                    v-for="trait in set.traits"
-                    :key="trait.id"
+                    v-for="state in targetStates"
+                    :key="state.id"
                     type="button"
                     class="cortex-trait-chip"
-                    :class="{ 'cortex-trait-chip--selected': isTraitSelected(set, trait) }"
-                    @click.left.exact.prevent="toggleTrait(set, trait)"
+                    :class="{ 'cortex-trait-chip--selected': isTargetStateSelected(state.id) }"
+                    :disabled="!isTargetStateSelected(state.id) && selectedTargetStates.length >= maxTargetStates"
+                    @click.left.exact.prevent="toggleTargetState(state.id)"
                   >
-                    <span class="cortex-die-badge">{{ trait.die }}</span>
-                    <span>{{ trait.label }}</span>
+                    <span class="cortex-die-badge">{{ state.die }}</span>
+                    <span>{{ state.label }}</span>
                   </button>
                 </div>
-              </div>
-              <div v-if="actorSets.length === 0" class="cortex-empty">
-                У противника нет подходящих трейт-сетов.
-              </div>
+                <template v-if="doomEnabled">
+                  <div class="cortex-section__hint">
+                    Свободных кубиков Doom Pool для оплаты: {{ freeDoomPaymentDice.length }}
+                    <template v-if="targetStateExtraCount > 0">
+                      · будет списано: {{ targetStatePaymentDice.map((item) => item.die).join(' + ') }}
+                    </template>
+                    <template v-else>
+                      · снимите отметку с кубика для броска, чтобы оплатить дополнительные состояния
+                    </template>
+                  </div>
+                  <div v-if="targetStatePaymentShort" class="cortex-error">
+                    Недостаточно свободных кубиков Doom Pool для оплаты состояний цели.
+                  </div>
+                </template>
+              </template>
             </template>
           </div>
 
@@ -581,6 +760,10 @@ function close() {
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Результат броска мастера</h3>
               <span class="cortex-chip">{{ activeFormula }}</span>
+            </div>
+            <div class="cortex-section__hint">
+              Бросок уже зафиксирован в чате. Если закрыть окно без подтверждения,
+              там останутся сырые результаты, а Doom Pool не изменится.
             </div>
             <div class="cortex-roll-grid">
               <div
@@ -707,7 +890,7 @@ function close() {
         <span class="cortex-sheet__status">{{ status }}</span>
         <div class="cortex-sheet__actions">
           <UButton variant="ghost" color="neutral" @click.left.exact.prevent="close">
-            {{ phase === 'done' ? 'Закрыть' : 'Отмена' }}
+            {{ phase === 'done' ? 'Закрыть' : phase === 'result' ? 'Закрыть без подтверждения' : 'Отмена' }}
           </UButton>
           <UButton
             v-if="phase === 'build'"
@@ -727,7 +910,7 @@ function close() {
             :disabled="!selectionResult.valid || done"
             @click.left.exact.prevent="sendChatCard"
           >
-            Отправить в чат
+            Подтвердить результат
           </UButton>
         </div>
       </div>

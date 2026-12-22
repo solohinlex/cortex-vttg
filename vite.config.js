@@ -17,6 +17,7 @@ const HOST_MODULES = [
   'vue',
   '@vtt/shared',
   '@/core/entityUtils',
+  '@/core/compendiumDataClient',
   '@/shared_ui/composables/useModalManager',
   '@/shared_ui/consts',
   '@/shared_ui/components/AssetBrowser.vue',

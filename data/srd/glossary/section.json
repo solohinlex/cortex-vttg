@@ -1,0 +1,9 @@
+{
+  "id": "glossary",
+  "name": "Справочник правил",
+  "icon": "tabler:book-2",
+  "dataKind": "glossary",
+  "view": {
+    "layout": "list"
+  }
+}

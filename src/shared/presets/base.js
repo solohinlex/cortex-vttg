@@ -7,6 +7,7 @@ import {
   isDie,
   normalizeDistinctions,
   normalizePlotPoints,
+  normalizeStateList,
   normalizeTraitList,
 } from '../core.js';
 
@@ -44,6 +45,7 @@ export function createBaseDefaults() {
     isNpc: false,
     distinctions: normalizeDistinctions(),
     customSets: [],
+    states: [],
     notes: '',
   };
 }
@@ -64,6 +66,7 @@ export function normalizeBaseSystem(data) {
     isNpc: Boolean(source.isNpc),
     distinctions: normalizeDistinctions(source.distinctions),
     customSets: normalizeCustomSets(source.customSets),
+    states: normalizeStateList(source.states),
     notes: typeof source.notes === 'string' ? source.notes : '',
   };
 }

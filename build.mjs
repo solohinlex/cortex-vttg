@@ -2,7 +2,7 @@
  * Полная сборка папки системы для установки в VTTG.
  *
  * Результат в `dist/`: client.js, client.css, index.js, rules.js, пресеты,
- * system.json и package.json с `"type": "module"`.
+ * system.json, data/ (компендиум) и package.json с `"type": "module"`.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -44,6 +44,11 @@ for (const file of ['index.js', 'rules.js', 'system.json']) {
 // Общие правила (ядро, пресеты, фичи) нужны серверному index.js в рантайме.
 cpSync(path.join(ROOT, 'src', 'shared'), path.join(DIST, 'src', 'shared'), { recursive: true });
 
+// Компендиум и справочники (dataPath в system.json).
+if (existsSync(path.join(ROOT, 'data'))) {
+  cpSync(path.join(ROOT, 'data'), path.join(DIST, 'data'), { recursive: true });
+}
+
 // package.json папки системы: Node должен читать index.js как ESM.
 writeFileSync(
   path.join(DIST, 'package.json'),
@@ -76,6 +81,37 @@ if (/from\s*["']@vue\/|require\(["']vue["']\)/.test(clientBundle) && !/globalThi
 if (problems.length > 0) {
   console.error(`\n[build] бандл собран, но НЕ ГОДЕН:\n${problems.map((p) => `  • ${p}`).join('\n')}\n`);
   process.exit(1);
+}
+
+// 4. Проверка компендиума: манифест пака и его секции.
+const packDir = path.join(DIST, 'data', 'srd');
+const packManifestPath = path.join(packDir, 'manifest.json');
+
+if (!existsSync(packManifestPath)) {
+  fail('не найден dist/data/srd/manifest.json — компендиум не попал в сборку');
+}
+
+try {
+  const packManifest = JSON.parse(readFileSync(packManifestPath, 'utf-8'));
+  const sections = Array.isArray(packManifest.sections) ? packManifest.sections : [];
+
+  if (sections.length === 0) {
+    fail('в manifest.json компендиума нет секций');
+  }
+
+  for (const section of sections) {
+    if (typeof section !== 'string') {
+      continue;
+    }
+
+    const sectionPath = path.join(packDir, section, 'section.json');
+
+    if (!existsSync(sectionPath)) {
+      fail(`у секции компендиума «${section}» нет section.json`);
+    }
+  }
+} catch (error) {
+  fail(`не удалось проверить компендиум: ${error instanceof Error ? error.message : error}`);
 }
 
 const sizes = ['client.js', 'client.css', 'index.js']

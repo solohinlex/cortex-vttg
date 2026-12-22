@@ -221,7 +221,7 @@
 
 .cortex-roll-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 8px;
 }
 
@@ -229,6 +229,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: 10px;
   border-radius: 8px;
   border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.16));
@@ -421,4 +422,91 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Справочник правил (компендиум) */
+.cortex-glossary-modal {
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.cortex-glossary-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.cortex-glossary-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cortex-glossary-group__title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
+}
+
+.cortex-glossary-group__list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.cortex-glossary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--ui-border, rgba(255, 255, 255, 0.08));
+  transition: background-color 0.12s ease;
+}
+
+.cortex-glossary-row:last-child {
+  border-bottom: none;
+}
+
+.cortex-glossary-row:hover {
+  background: var(--ui-bg-hover, rgba(255, 255, 255, 0.06));
+}
+
+.cortex-glossary-row--flat {
+  border-radius: 0;
+}
+
+.cortex-glossary-row__name {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.cortex-glossary-row__category {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: var(--ui-text-muted);
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.cortex-glossary-detail__text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.cortex-glossary-detail__text p {
+  margin: 0;
 }

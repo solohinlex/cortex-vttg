@@ -30,6 +30,7 @@ import {
   buildPoolFormula,
   buildSceneRecordScope,
   buildSceneTraitPoolEntries,
+  collectActorStates,
   collectTraitSets,
   computePlotPointChange,
   distributeRolledDice,
@@ -43,6 +44,7 @@ import { SYSTEM_ID } from './consts.js';
 import { getSystemApi } from './systemApi.js';
 import ManualDiceEditor from './components/ManualDiceEditor.vue';
 import { PLAYER_HITCHES_KIND } from './features/rolls/hitchPayload.js';
+import { buildRawRollCard, updateOrSendChatCard } from './features/rolls/rollCard.js';
 
 const props = defineProps({
   open: Boolean,
@@ -59,6 +61,8 @@ const countersStore = useWorldCountersStore();
 const worldStore = useWorldStore();
 
 const GM_POINTS_COUNTER_ID = `${SYSTEM_ID}:gmPlotPoints`;
+const SELF_STATES_SET_ID = 'states:self';
+const TARGET_STATES_SET_ID = 'states:target';
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const doomPoolEnabled = computed(() => settingsStore.getValue(DOOM_POOL_SETTING_KEY) === true);
 
@@ -69,6 +73,7 @@ const error = ref('');
 const status = ref('');
 const selectedBySet = ref({});
 const selectedSceneTraits = ref([]);
+const targetActorId = ref('');
 const hinderedTraits = ref([]);
 const doomSpendIndexes = ref([]);
 const manual = reactive({
@@ -84,6 +89,7 @@ const activeHinderGain = ref(0);
 const activeDoomSpent = ref([]);
 const activeDoomRemaining = ref([]);
 const activeOpposition = ref([]);
+const activeMessageId = ref(null);
 const rolledDice = ref([]);
 const thirdTotal = ref(false);
 const thirdDoomIndex = ref(-1);
@@ -121,6 +127,7 @@ function resetState() {
   status.value = '';
   selectedBySet.value = {};
   selectedSceneTraits.value = [];
+  targetActorId.value = '';
   hinderedTraits.value = [];
   doomSpendIndexes.value = [];
   manual.assets = [];
@@ -134,6 +141,7 @@ function resetState() {
   activeDoomSpent.value = [];
   activeDoomRemaining.value = [];
   activeOpposition.value = [];
+  activeMessageId.value = null;
   rolledDice.value = [];
   clearSelection();
   thirdTotal.value = false;
@@ -171,6 +179,50 @@ const worldPreset = computed(() => readWorldPresetFromRecord(worldRecordValue.va
 const traitSets = computed(() => collectTraitSets(system.value, { worldPreset: worldPreset.value }));
 const distinctionSet = computed(() => traitSets.value.find((set) => set.id === 'distinctions') ?? null);
 
+const ownStates = computed(() => collectActorStates(system.value, { worldPreset: worldPreset.value }));
+const worldActors = computed(() => worldStore.currentWorld?.actors ?? []);
+const currentActorId = computed(() => snapshot.value?.id ?? props.actor?.id ?? null);
+const targetActorOptions = computed(() => worldActors.value.filter(
+  (actor) => actor.id !== currentActorId.value,
+));
+const targetActor = computed(() => (
+  targetActorOptions.value.find((actor) => actor.id === targetActorId.value) ?? null
+));
+const targetStates = computed(() => (
+  targetActor.value
+    ? collectActorStates(targetActor.value.system ?? {}, { worldPreset: worldPreset.value })
+    : []
+));
+const ownStateTraits = computed(() => ownStates.value
+  .filter((state) => state.die)
+  .map((state) => ({ id: state.id, label: state.label, die: state.die })));
+const targetStateTraits = computed(() => targetStates.value
+  .filter((state) => state.die)
+  .map((state) => ({ id: state.id, label: state.label, die: state.die })));
+const stateTraitSets = computed(() => {
+  const sets = [];
+
+  if (ownStateTraits.value.length > 0) {
+    sets.push({
+      id: SELF_STATES_SET_ID,
+      label: 'Свои состояния',
+      kind: 'state',
+      traits: ownStateTraits.value,
+    });
+  }
+
+  if (targetStateTraits.value.length > 0) {
+    sets.push({
+      id: TARGET_STATES_SET_ID,
+      label: 'Состояния цели',
+      kind: 'state',
+      traits: targetStateTraits.value,
+    });
+  }
+
+  return sets;
+});
+
 const gmCounter = computed(() => countersStore.findCounter(SYSTEM_ID, 'gmPlotPoints'));
 const gmPoints = computed(() => Number(gmCounter.value?.value) || 0);
 
@@ -207,6 +259,28 @@ watch(
   },
   { deep: true },
 );
+
+watch(targetActorId, () => {
+  if ((selectedBySet.value[TARGET_STATES_SET_ID] ?? []).length > 0) {
+    selectedBySet.value = {
+      ...selectedBySet.value,
+      [TARGET_STATES_SET_ID]: [],
+    };
+  }
+});
+
+watch(targetStateTraits, (traits) => {
+  const ids = new Set(traits.map((trait) => trait.id));
+  const current = selectedBySet.value[TARGET_STATES_SET_ID] ?? [];
+  const next = current.filter((id) => ids.has(id));
+
+  if (next.length !== current.length) {
+    selectedBySet.value = {
+      ...selectedBySet.value,
+      [TARGET_STATES_SET_ID]: next,
+    };
+  }
+});
 
 function isSceneTraitSelected(traitId) {
   return selectedSceneTraits.value.includes(traitId);
@@ -250,7 +324,7 @@ const effectiveSets = computed(() => traitSets.value.map((set) => {
 
 const selectedPool = computed(() => {
   const base = buildPoolDice({
-    sets: effectiveSets.value,
+    sets: [...effectiveSets.value, ...stateTraitSets.value],
     selectedBySet: selectedBySet.value,
     assets: manual.assets,
     paidExtras: npcUsesDoomPool.value ? [] : manual.paidExtras,
@@ -576,6 +650,23 @@ async function rollPool() {
     activeOpposition.value = buildOpposition(manual.complications);
 
     const rolled = distributeRolledDice(pool, rawRollData);
+    const actorId = snapshot.value?.id ?? props.actor?.id ?? null;
+    const rawCard = buildRawRollCard({
+      title: actorName.value,
+      rolled,
+      speakerEntityId: actorId,
+    });
+
+    // Фиксируем бросок в чате сразу: закрытие окна без подтверждения не отменит его.
+    const messageId = getSystemApi().chat().sendMessage(
+      rawCard.content,
+      'text',
+      undefined,
+      undefined,
+      rawCard.options,
+    );
+
+    activeMessageId.value = messageId ?? null;
 
     if (diceRollerStore.enable3dDice && diceRollerStore.isDiceBoxReady) {
       try {
@@ -775,7 +866,7 @@ function buildChatMessage(result, ppChange, ppNote) {
 
   // Карточка отправляется текстом с блоками, без rollData: иначе ChatStore
   // заново прокрутит 3D-кубики по сообщению (второй раз после анимации в окне).
-  return getSystemApi().chat().sendMessage(label, 'text', undefined, undefined, options);
+  return { content: label, options };
 }
 
 async function confirmRoll() {
@@ -904,7 +995,13 @@ async function confirmRoll() {
       }
     }
 
-    const messageId = buildChatMessage(result, ppChange, ppNote);
+    const finalCard = buildChatMessage(result, ppChange, ppNote);
+    const messageId = await updateOrSendChatCard(
+      getSystemApi().chat(),
+      activeMessageId.value,
+      finalCard,
+    );
+    activeMessageId.value = messageId ?? activeMessageId.value;
 
     if (!isNpcActor && doomPoolEnabled.value && result.hitches > 0 && props.socket) {
       playerDoomAdded = result.hitches;
@@ -943,7 +1040,7 @@ async function confirmRoll() {
 
     done.value = true;
     phase.value = 'done';
-    status.value = ppNote || 'Бросок отправлен в чат';
+    status.value = ppNote || 'Результат подтверждён';
     emit('rolled', {
       total: effectiveTotal.value,
       effectDie: result.effectDie,
@@ -1030,7 +1127,7 @@ function close() {
                 НПЦ тратит кубики Doom Pool; личные ОС не используются.
               </div>
               <div v-if="doomTraitCost > 0" class="cortex-section__hint">
-                Оплата доп. трейтов из Doom Pool: −{{ doomTraitCost }}
+                Оплата доп. трейтов и состояний из Doom Pool: −{{ doomTraitCost }}
                 <template v-if="!doomPaymentShort">
                   ({{ doomPaymentDice.map((item) => item.die).join(' + ') }})
                 </template>
@@ -1075,6 +1172,75 @@ function close() {
                 </button>
               </div>
             </div>
+          </div>
+
+          <div v-if="ownStates.length > 0" class="cortex-section">
+            <div class="cortex-section__head">
+              <h3 class="cortex-section__title">Свои состояния</h3>
+              <span v-if="setExtraCost(SELF_STATES_SET_ID) > 0" class="cortex-chip">
+                доп. состояния: −{{ setExtraCost(SELF_STATES_SET_ID) }}
+                {{ npcUsesDoomPool ? 'куб. Doom Pool' : (isNpc ? 'ОС мастера' : 'ОС') }}
+              </span>
+              <span v-else class="cortex-section__hint">первое бесплатно</span>
+            </div>
+            <div v-if="ownStateTraits.length === 0" class="cortex-empty">
+              Нет состояний с кубиком.
+            </div>
+            <div v-else class="cortex-trait-grid">
+              <button
+                v-for="state in ownStateTraits"
+                :key="state.id"
+                type="button"
+                class="cortex-trait-chip"
+                :class="{ 'cortex-trait-chip--selected': isTraitSelected(SELF_STATES_SET_ID, state.id) }"
+                @click.left.exact.prevent="toggleTrait(SELF_STATES_SET_ID, state.id)"
+              >
+                <span class="cortex-die-badge">{{ state.die }}</span>
+                <span>{{ state.label }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="targetActorOptions.length > 0" class="cortex-section">
+            <div class="cortex-section__head">
+              <h3 class="cortex-section__title">Цель</h3>
+              <span class="cortex-section__hint">состояния цели помогают в пуле</span>
+            </div>
+            <select v-model="targetActorId" class="cortex-select">
+              <option value="">— без цели —</option>
+              <option v-for="actor in targetActorOptions" :key="actor.id" :value="actor.id">
+                {{ actor.name }}
+              </option>
+            </select>
+
+            <template v-if="targetActor">
+              <div v-if="targetStateTraits.length === 0" class="cortex-empty">
+                У цели нет состояний с кубиком.
+              </div>
+              <template v-else>
+                <div class="cortex-section__head">
+                  <span class="cortex-sheet__label">Состояния: {{ targetActor.name }}</span>
+                  <span v-if="setExtraCost(TARGET_STATES_SET_ID) > 0" class="cortex-chip">
+                    доп. состояния: −{{ setExtraCost(TARGET_STATES_SET_ID) }}
+                    {{ npcUsesDoomPool ? 'куб. Doom Pool' : (isNpc ? 'ОС мастера' : 'ОС') }}
+                  </span>
+                  <span v-else class="cortex-section__hint">первое бесплатно</span>
+                </div>
+                <div class="cortex-trait-grid">
+                  <button
+                    v-for="state in targetStateTraits"
+                    :key="state.id"
+                    type="button"
+                    class="cortex-trait-chip"
+                    :class="{ 'cortex-trait-chip--selected': isTraitSelected(TARGET_STATES_SET_ID, state.id) }"
+                    @click.left.exact.prevent="toggleTrait(TARGET_STATES_SET_ID, state.id)"
+                  >
+                    <span class="cortex-die-badge">{{ state.die }}</span>
+                    <span>{{ state.label }}</span>
+                  </button>
+                </div>
+              </template>
+            </template>
           </div>
 
           <div v-if="sceneTraits.length > 0" class="cortex-section">
@@ -1160,6 +1326,10 @@ function close() {
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Результат броска</h3>
               <span class="cortex-chip">{{ activeFormula }}</span>
+            </div>
+            <div class="cortex-section__hint">
+              Бросок уже зафиксирован в чате. Если закрыть окно без подтверждения,
+              там останутся сырые результаты, а ОС и Doom Pool не изменятся.
             </div>
             <div class="cortex-roll-grid">
               <div
@@ -1372,7 +1542,7 @@ function close() {
         <span class="cortex-sheet__status">{{ status }}</span>
         <div class="cortex-sheet__actions">
           <UButton variant="ghost" color="neutral" @click.left.exact.prevent="close">
-            {{ phase === 'done' ? 'Закрыть' : 'Отмена' }}
+            {{ phase === 'done' ? 'Закрыть' : phase === 'result' ? 'Закрыть без подтверждения' : 'Отмена' }}
           </UButton>
           <UButton
             v-if="phase === 'build'"
@@ -1392,7 +1562,7 @@ function close() {
             :disabled="!selectionResult.valid || done"
             @click.left.exact.prevent="confirmRoll"
           >
-            Бросить в чат
+            Подтвердить результат
           </UButton>
         </div>
       </div>
