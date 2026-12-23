@@ -10,6 +10,7 @@
 import { SYSTEM_ID, SYSTEM_NAME, SYSTEM_VERSION } from './consts.js';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
+import { useWorldStore } from '@/stores/worldStore';
 import CortexSheet from './CortexSheet.vue';
 import DeleteConfirmModal from './components/DeleteConfirmModal.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
@@ -130,6 +131,44 @@ VTTSystems.register(SYSTEM_ID, (api) => {
     });
   }
 
+  // Компактная панель трейтов сцены на экране: открывается один раз за сессию
+  // мира, пока пользователь сам её не скроет. Кнопка на полке действий тоже
+  // открывает компактный вариант; мастеру доступна кнопка «Редактировать».
+  let sceneTraitsPanelOpened = false;
+
+  function openCompactSceneTraits() {
+    return openModal('SceneTraitsModal', {
+      _modalKey: 'scene-traits-panel',
+      compact: true,
+    });
+  }
+
+  function openSceneTraitsPanel() {
+    if (sceneTraitsPanelOpened) {
+      return;
+    }
+
+    try {
+      const worldStore = useWorldStore(api.pinia);
+
+      if (!worldStore.currentScene) {
+        return;
+      }
+
+      openCompactSceneTraits();
+      sceneTraitsPanelOpened = true;
+    } catch {
+      // Интерфейс мира ещё не готов — попробуем на следующем хуке.
+    }
+  }
+
+  api.hooks?.on?.('render:scene', openSceneTraitsPanel);
+  api.hooks?.on?.('ready', openSceneTraitsPanel);
+  api.hooks?.on?.('world:closed', () => {
+    sceneTraitsPanelOpened = false;
+  });
+  openSceneTraitsPanel();
+
   // Полка действий слева от хотбара: инструменты мира не привязаны к листу.
   if (typeof api.actionShelf === 'function') {
     const shelf = api.actionShelf({
@@ -161,7 +200,7 @@ VTTSystems.register(SYSTEM_ID, (api) => {
           icon: 'tabler:flame',
           label: 'Трейты сцены',
           tooltip: isGM ? 'Трейты текущей сцены' : 'Трейты сцены (просмотр)',
-          onClick: () => openModal('SceneTraitsModal', {}),
+          onClick: () => openCompactSceneTraits(),
         });
 
         if (isGM) {

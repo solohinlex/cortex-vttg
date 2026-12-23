@@ -52,77 +52,79 @@ function removeRow(rowIndex) {
       Записей пока нет.
     </div>
 
-    <div v-for="(row, rowIndex) in rows" :key="row.id" class="cortex-section">
-      <div class="cortex-row">
-        <div class="cortex-row__grow">
-          <span class="cortex-sheet__label">{{ list.label }} #{{ rowIndex + 1 }}</span>
+    <div v-else class="cortex-world-list-entries-grid">
+      <div v-for="(row, rowIndex) in rows" :key="row.id" class="cortex-section">
+        <div class="cortex-row">
+          <div class="cortex-row__grow">
+            <span class="cortex-sheet__label">{{ list.label }} #{{ rowIndex + 1 }}</span>
+          </div>
+          <div class="cortex-row__fixed">
+            <UButton
+              variant="ghost"
+              color="error"
+              icon="tabler:trash"
+              :aria-label="`Удалить запись ${rowIndex + 1}`"
+              @click.left.exact.prevent="removeRow(rowIndex)"
+            />
+          </div>
         </div>
-        <div class="cortex-row__fixed">
-          <UButton
-            variant="ghost"
-            color="error"
-            icon="tabler:trash"
-            :aria-label="`Удалить запись ${rowIndex + 1}`"
-            @click.left.exact.prevent="removeRow(rowIndex)"
-          />
-        </div>
-      </div>
 
-      <div v-for="column in list.columns" :key="column.id" class="cortex-sheet__row">
-        <span class="cortex-sheet__label">{{ column.label }}</span>
+        <div v-for="column in list.columns" :key="column.id" class="cortex-sheet__row">
+          <span class="cortex-sheet__label">{{ column.label }}</span>
 
-        <UInput
-          v-if="column.type === 'text'"
-          :model-value="String(columnValue(row, column) ?? '')"
-          class="cortex-control"
-          @update:model-value="updateCell(rowIndex, column.id, $event)"
-        />
-        <UTextarea
-          v-else-if="column.type === 'textarea'"
-          :model-value="String(columnValue(row, column) ?? '')"
-          :rows="2"
-          class="cortex-control"
-          @update:model-value="updateCell(rowIndex, column.id, $event)"
-        />
-        <UInputNumber
-          v-else-if="column.type === 'number'"
-          :model-value="Number(columnValue(row, column)) || 0"
-          :step="1"
-          @update:model-value="updateCell(rowIndex, column.id, $event ?? 0)"
-        />
-        <label v-else-if="column.type === 'checkbox'" class="cortex-checkbox">
-          <input
-            type="checkbox"
-            :checked="Boolean(columnValue(row, column))"
-            @change="updateCell(rowIndex, column.id, $event.target.checked)"
+          <UInput
+            v-if="column.type === 'text'"
+            :model-value="String(columnValue(row, column) ?? '')"
+            class="cortex-control"
+            @update:model-value="updateCell(rowIndex, column.id, $event)"
           />
-          {{ column.label }}
-        </label>
-        <select
-          v-else-if="column.type === 'die'"
-          class="cortex-select"
-          :value="columnValue(row, column) ?? ''"
-          :aria-label="column.label"
-          @change="updateCell(rowIndex, column.id, $event.target.value || null)"
-        >
-          <option value="">—</option>
-          <option v-for="die in DIE_STEPS" :key="die" :value="die">{{ die }}</option>
-        </select>
-        <select
-          v-else
-          class="cortex-select"
-          :value="columnValue(row, column)"
-          :aria-label="column.label"
-          @change="updateCell(rowIndex, column.id, $event.target.value)"
-        >
-          <option
-            v-for="option in column.options ?? []"
-            :key="option.value"
-            :value="option.value"
+          <UTextarea
+            v-else-if="column.type === 'textarea'"
+            :model-value="String(columnValue(row, column) ?? '')"
+            :rows="2"
+            class="cortex-control"
+            @update:model-value="updateCell(rowIndex, column.id, $event)"
+          />
+          <UInputNumber
+            v-else-if="column.type === 'number'"
+            :model-value="Number(columnValue(row, column)) || 0"
+            :step="1"
+            @update:model-value="updateCell(rowIndex, column.id, $event ?? 0)"
+          />
+          <label v-else-if="column.type === 'checkbox'" class="cortex-checkbox">
+            <input
+              type="checkbox"
+              :checked="Boolean(columnValue(row, column))"
+              @change="updateCell(rowIndex, column.id, $event.target.checked)"
+            />
+            {{ column.label }}
+          </label>
+          <select
+            v-else-if="column.type === 'die'"
+            class="cortex-select"
+            :value="columnValue(row, column) ?? ''"
+            :aria-label="column.label"
+            @change="updateCell(rowIndex, column.id, $event.target.value || null)"
           >
-            {{ option.label }}
-          </option>
-        </select>
+            <option value="">—</option>
+            <option v-for="die in DIE_STEPS" :key="die" :value="die">{{ die }}</option>
+          </select>
+          <select
+            v-else
+            class="cortex-select"
+            :value="columnValue(row, column)"
+            :aria-label="column.label"
+            @change="updateCell(rowIndex, column.id, $event.target.value)"
+          >
+            <option
+              v-for="option in column.options ?? []"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
       </div>
     </div>
 

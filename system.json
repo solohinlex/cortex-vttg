@@ -1,12 +1,12 @@
 {
   "id": "cortex-prime",
   "name": "Cortex Prime",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Неофициальная игровая система Cortex Prime для VTTG: универсальное ядро, пресет мира и справочник правил",
   "author": "Aleksey Solokhin",
   "license": "MIT",
   "dataPath": "./data",
-  "download": "https://github.com/solohinlex/cortex-vttg/releases/download/v0.7.0/cortex-prime-0.7.0.zip",
+  "download": "https://github.com/solohinlex/cortex-vttg/releases/download/v0.7.1/cortex-prime-0.7.1.zip",
   "manifest": "https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json",
   "compatibility": {
     "minimum": "1.0.137",

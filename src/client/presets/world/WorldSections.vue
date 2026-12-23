@@ -183,11 +183,9 @@ function setListRows(listId, rows) {
         <div v-if="set.traits.length === 0" class="cortex-empty">
           Мастер ещё не добавил трейты в этот сет.
         </div>
-        <div v-for="trait in set.traits" :key="trait.id" class="cortex-row">
-          <div class="cortex-row__grow">
-            <span class="cortex-sheet__value">{{ trait.label }}</span>
-          </div>
-          <div class="cortex-row__fixed">
+        <div v-else class="cortex-trait-items-grid">
+          <div v-for="trait in set.traits" :key="trait.id" class="cortex-trait-item">
+            <span class="cortex-trait-item__label">{{ trait.label }}</span>
             <select
               class="cortex-select"
               :value="fixedValue(set, trait)"

@@ -120,6 +120,79 @@
   gap: 8px;
 }
 
+.cortex-trait-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+
+.cortex-trait-items-grid > *,
+.cortex-world-list-entries-grid > * {
+  min-width: 0;
+}
+
+.cortex-trait-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: var(--ui-bg, rgba(255, 255, 255, 0.03));
+}
+
+.cortex-trait-item__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cortex-trait-item__row .cortex-select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.cortex-trait-item__label {
+  min-width: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.cortex-world-list-entries-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+/* Компактная панель трейтов сцены на экране */
+.cortex-scene-traits-panel {
+  gap: 8px;
+  padding: 12px;
+}
+
+.cortex-scene-traits-panel__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cortex-scene-traits-panel__label {
+  min-width: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.cortex-scene-traits-panel__footer {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
 .cortex-empty {
   font-size: 0.8125rem;
   color: var(--ui-text-muted);

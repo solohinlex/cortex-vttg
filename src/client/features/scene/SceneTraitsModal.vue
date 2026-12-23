@@ -5,6 +5,7 @@
  * `scene:<id>` с видимостью `all`.
  */
 import { computed, ref, watch } from 'vue';
+import { useModalManager } from '@/shared_ui/composables/useModalManager';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useWorldStore } from '@/stores/worldStore';
 import {
@@ -24,10 +25,12 @@ const props = defineProps({
   minimized: Boolean,
   allowMultiple: Boolean,
   positionOffset: Number,
+  compact: Boolean,
 });
 
 const emit = defineEmits(['update:open', 'bring-to-front', 'update:minimized']);
 
+const { openModal } = useModalManager();
 const recordsStore = useSystemRecordsStore();
 const worldStore = useWorldStore();
 
@@ -77,6 +80,10 @@ watch(sceneId, () => {
     resetDraft();
   }
 });
+
+function openFull() {
+  openModal('SceneTraitsModal', {});
+}
 
 function addTrait() {
   if (!isGm.value) {
@@ -148,7 +155,7 @@ function close() {
     :open="open"
     title="Трейты сцены"
     :subtitle="sceneName ? `Сцена: ${sceneName}` : 'Сцена не выбрана'"
-    :initial-width="680"
+    :initial-width="compact ? 300 : 680"
     :z-index="zIndex"
     :modal-id="modalId"
     :saved-position="savedPosition"
@@ -159,7 +166,28 @@ function close() {
     @bring-to-front="emit('bring-to-front')"
   >
     <template #body>
-      <div class="cortex-sheet">
+      <div v-if="compact" class="cortex-sheet cortex-scene-traits-panel">
+        <div v-if="!currentScene" class="cortex-empty">
+          Сцена не выбрана.
+        </div>
+
+        <div v-else-if="recordTraits.length === 0" class="cortex-empty">
+          У сцены пока нет трейтов.
+        </div>
+
+        <template v-else>
+          <div
+            v-for="trait in recordTraits"
+            :key="trait.id"
+            class="cortex-scene-traits-panel__row"
+          >
+            <span class="cortex-scene-traits-panel__label">{{ trait.label }}</span>
+            <span class="cortex-chip">{{ trait.count }}{{ trait.die }}</span>
+          </div>
+        </template>
+      </div>
+
+      <div v-else class="cortex-sheet">
         <div v-if="!currentScene" class="cortex-section">
           <div class="cortex-section__hint">
             Откройте сцену, чтобы задать её трейты. Трейты принадлежат своей сцене
@@ -262,7 +290,27 @@ function close() {
     </template>
 
     <template #footer>
-      <div class="cortex-sheet__footer">
+      <div v-if="compact" class="cortex-sheet__footer cortex-scene-traits-panel__footer">
+        <UButton
+          v-if="isGm && currentScene"
+          variant="soft"
+          color="primary"
+          icon="tabler:pencil"
+          size="xs"
+          @click.left.exact.prevent="openFull"
+        >
+          Редактировать
+        </UButton>
+        <UButton
+          variant="ghost"
+          color="neutral"
+          size="xs"
+          @click.left.exact.prevent="close"
+        >
+          Скрыть
+        </UButton>
+      </div>
+      <div v-else class="cortex-sheet__footer">
         <span class="cortex-sheet__status">
           {{ isGm && currentScene ? 'Только мастер' : '' }}
         </span>
