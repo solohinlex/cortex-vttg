@@ -1,7 +1,7 @@
 # План: Cortex Prime для VTTG (cortex-vttg)
 
 Дата: 2026-12-23
-Статус: M0–M3.7, 0.3.0, 0.4.0, 0.5.0, 0.5.1, 0.6.0 и 0.6.1 готовы; версия системы `0.6.1` (релиз по ссылке на манифест, исправления безопасности и разнесение записей Doom Pool/пресета мира). Дальше — идеи бэклога (M5) вынесены в `docs/ideas.md` «когда совсем нечего делать».
+Статус: M0–M3.7, 0.3.0, 0.4.0, 0.5.0, 0.5.1, 0.6.0, 0.6.1 и 0.7.0 готовы; версия системы `0.7.0` (публикация по ссылке на манифест, существа VTTG). Дальше — идеи бэклога (M5) вынесены в `docs/ideas.md` «когда совсем нечего делать».
 
 ## Контекст
 
@@ -23,17 +23,19 @@
 
 ## Архитектура
 
-- `src/shared/core.js` — чистые правила: кубики и Step Up/Down, пул, хитчи, выбор суммы/эффекта, ОС, нормализация базовых полей и состояний.
+- `src/shared/core.js` — чистые правила: кубики и Step Up/Down, пул, хитчи, выбор суммы/эффекта, ОС, нормализация базовых полей и состояний; `buildPoolDice` поддерживает сеты с бесплатными трейтами (`freeTraits`).
+- `src/shared/creatures.js` — существа VTTG: `normalizeCreatureTraits`/`normalizeCreatureSystem` (лимит `CREATURE_MAX_TRAITS = 4`, трейты с кубиком d4–d12, заметки), `createDefaultCreature`, `buildCreatureTraitSets` (один бесплатный сет), `formatCreatureBadge`.
 - `src/shared/presets/base.js` — базовый пресет `custom` (Cortex Prime): Отличия ×3, пользовательские трейт-сеты, личные состояния, ОС, заметки, `isNpc`.
 - `src/shared/presets/world.js` — живой собственный пресет мира: Отличия (заголовок/количество), трейт-сеты `fixed`/`open`, трекеры, поля (`text`/`textarea`/`number`/`die`/`select`), простые списки-таблицы, состояния; хранится в отдельной мировой записи `world` / `cortex-prime-preset` (старая общая запись читается как запасной вариант). `templates/jade-empire.json` — опциональный шаблон «Нефритовой Империи» для импорта.
 - `src/shared/presets/index.js` — реестр встроенных пресетов (`custom` — базовый Cortex Prime) и мирового `world`; функции `normalizeActorSystem`, `collectTraitSets`, `collectActorStates`, `createDefaultActorTemplate` (принимают контекст `{ worldPreset }`).
 - `src/shared/features/doom-pool.js` — опциональная фича Doom Pool: нормализация, `+d6` за хитчи, слияние/деление, нижний кубик, 2d12, `applyDoomPoolHitches`.
 - `src/shared/features/scene-traits.js` — трейты сцены: нормализация `{ traits: [{ id, label, die, count }] }`, развёртка `2d6` в кубики пула.
 - `rules.js` — фасад для сервера/клиента/тестов, реэкспорт `src/shared/index.js`.
-- `index.js` — сервер `VttSystem`: идентичность, `getTurnOrder() → { mode: 'none' }`, `getSystemSettings()` (Doom Pool), `getWorldCounters()` («ОС мастера»), `init(api)`, `handleClientEvent` (хитчи → Doom Pool), нормализация/валидация актёра.
-- `src/client/systemEntry.js` — регистрация листа, модалок (`ActorSettingsModal`, `CompendiumDataModal`, `GlossaryDetailModal`, `DoomPoolModal`, `OppositionModal`, `SceneTraitsModal`, `WorldPresetModal`), карточки `glossary` и полки действий (`actionShelf`).
+- `index.js` — сервер `VttSystem`: идентичность, `getTurnOrder() → { mode: 'none' }`, `getSystemSettings()` (Doom Pool), `getWorldCounters()` («ОС мастера»), `init(api)`, `handleClientEvent` (хитчи → Doom Pool), нормализация/валидация актёра и существа (`normalizeCreature`/`validateCreature`), `createDefaultCreature`, бейдж существа в списке.
+- `src/client/systemEntry.js` — регистрация листа, модалок (`ActorSettingsModal`, `CompendiumDataModal`, `GlossaryDetailModal`, `DoomPoolModal`, `OppositionModal`, `SceneTraitsModal`, `WorldPresetModal`, `CreatureSheet`, `CreatureSettingsModal`), карточки `glossary` и полки действий (`actionShelf`); шаблон существа и бейдж существа.
 - `src/client/CortexSheet.vue` — лист: шапка с портретом, пресет, ОС/ресурс НПЦ, секции пресета через реестр, заметки; сохранение старых актёров с недостающими контейнерами (состояния, мировой пресет) через `set` целых полей.
-- `src/client/CortexRollModal.vue` — роллер пула игрока/НПЦ (выбор суммы/эффекта, хитчи/возможности, трейты сцены, свои состояния и состояния цели); сразу после прокрута фиксирует бросок сырой карточкой в чате, при подтверждении обновляет её итоговой.
+- `src/client/features/creatures/CreatureSheet.vue` — лист существа VTTG: имя, 1–4 базовых трейта (название + кубик), заметки; создание через `creature:created`, правка через `emitEntityChange`, кнопка броска; `CreatureSettingsModal` — портрет/токен/`showName`/владельцы существа.
+- `src/client/CortexRollModal.vue` — роллер пула игрока/НПЦ/существа (выбор суммы/эффекта, хитчи/возможности, трейты сцены, свои состояния и состояния цели); у существа нет своих состояний и Отличий, все базовые трейты бесплатны, ресурс — Doom Pool/ОС мастера; скрытое имя существа (`token.showName !== true`) в чате заменяется заглушкой `HIDDEN_ENTITY_NAME`. Сразу после прокрута фиксирует бросок сырой карточкой в чате, при подтверждении обновляет её итоговой.
 - `src/client/features/` — модалки Doom Pool, Оппозиции, Трейтов сцены, Пресета мира, настроек актёра, компендиума (`compendium/`: `CompendiumDataModal`, `GlossaryDetailModal`, `GlossaryListItem`); `rolls/` — `rollCard.js` (сырая/итоговая карточка, обновление сообщения) и GM-откат хитчей в чате.
 - `src/client/presets/` — UI-секции пресетов (базовый и `world`); `templates/` — JSON-шаблоны пресетов мира.
 - `data/srd/` — базовый пак компендиума: `manifest.json` (id `cortex-prime-core`), `glossary/section.json` (`dataKind: glossary`), по одной статье на термин.
@@ -44,6 +46,7 @@
 
 - `actor.system.preset` — `'custom'` (по умолчанию) | `'world'` (старые персонажи с `'jade-empire'` без миграции открываются как `custom`).
 - `actor.system.isNpc` — признак НПЦ.
+- Существо VTTG (`entityType: 'creature'`): `creature.system` → `{ traits: [{ id, label, die }] (до 4), notes }`; без пресета, ОС и состояний. Нормализуется `normalizeCreature` на сервере и `normalizeCreatureSystem` на клиенте; создаётся через `creature:created`, правится частичной записью (`emitEntityChange`).
 - Базовый пресет: `plotPoints`, `distinctions` (`{ id, label, die }` — при броске выбирается d8/d4), `customSets` (`{ id, label, traits: [{ id, label, die }] }`), `states` (`[{ id, label, die, permanent, note }]` — личные состояния), `notes`.
 - Пресет мира (`preset: 'world'`): `distinctions` (количество/заголовок из мира), `worldFixedSets` (`{ [setId]: { [traitId]: die | null } }`, нет записи → базовый кубик мира, `null` → «—»), `worldOpenSets` (`{ [setId]: [{ id, label, die }] }`), `worldFields` (`{ [fieldId]: value }`, включая `select`), `worldTrackers` (`{ [trackerId]: number }`), `worldLists` (`{ [listId]: [{ id, ...колонки }] }`), `worldStateValues` (`{ [stateId]: { die, permanent, note } }` — обязательные виды), `worldCustomStates` (`[{ id, label, die, permanent, note }]` — свои), плюс `plotPoints`, `isNpc`, `notes`.
 - Запись пресета мира: `scope: 'world'`, владелец `cortex-prime-preset`, `visibility: 'all'` → `{ worldPreset: { label, distinctions: { label, count }, traitSets: [{ id, label, mode: 'fixed'|'open', traits? }], trackers: [{ id, label, count }], fields: [{ id, label, type, options?, default }], lists: [{ id, label, columns: [{ id, label, type, options? }] }], states: [{ id, label }] } }`. В старых мирах пресет лежит полем `worldPreset` в общей записи `world` / `cortex-prime`; читается с запасным вариантом, при сохранении мастером переносится в новую запись и убирается из старой.
@@ -75,9 +78,10 @@
   - манифест `download`/`manifest` в `system.json` для установки по ссылке (опционально);
   - заявка в каталог систем VTTG (опционально);
   - чек-лист ручной приёмки после обновлений VTTG (доверие, перезапуск мира, ключевые сценарии).
+- **0.7.0. Существа VTTG:** готово — отдельная сущность `creature`: `CreatureSheet` (1–4 бесплатных базовых трейта + заметки), `CreatureSettingsModal`, серверные `normalizeCreature`/`validateCreature`/`createDefaultCreature`, бейдж существа, бросок по механике НПЦ (трейты сцены, состояния цели, Doom Pool/ОС мастера) в общем `CortexRollModal`, скрытие имени существа в чате при выключенном `token.showName`, статья глоссария «Существа», тесты.
 - **M5. Идеи (отложено «когда совсем нечего делать»):** перенесены в `docs/ideas.md`
   с оценками полезности/трудоёмкости и условиями возврата: `rollRequests`, Crisis Pools,
-  тип «существо/НПЦ», автоматизация возможностей игроков, компендиум НПЦ.
+  автоматизация возможностей игроков, компендиум НПЦ (тип «существо» реализован в 0.7.0).
   - *(Автоматизация техник/медитации/прорыва предела и SFX/Лимитов сознательно не делается: списки пресета мира — простые данные, кубики применяются вручную.)*
 
 ## Публичность и лицензия
@@ -91,7 +95,8 @@
 
 - Молодой API VTTG (`1.0.137`, контракт `2.9.0`): фиксировать `compatibility`, после обновлений пересобирать; правка кода сбрасывает доверие.
 - Фиксация броска в чате (сырая карточка сразу, обновление при подтверждении) защищает от молчаливой отмены закрытием окна, но клиентская: от подмены результата через devtools не защищает — серверная валидация бросков остаётся отдельной задачей.
-- Границы доверия: события клиента и чатовые действия проверяют `context`/права/владение по чек-листу в `AGENTS.md`; жёсткие лимиты (Doom Pool — 30 кубиков) и раздельные записи пула и пресета мира снижают риск злоупотреблений и затирания данных.
+- Границы доверия: события клиента и чатовые действия проверяют `context`/права/владение по чек-листу в `AGENTS.md`; жёсткие лимиты (Doom Pool — 30 кубиков, трейты существа — 4) и раздельные записи пула и пресета мира снижают риск злоупотреблений и затирания данных.
+- Скрытые имена существ: для существа с выключенным `token.showName` карточки броска в чате используют заглушку (`isEntityNameHidden`/`HIDDEN_ENTITY_NAME`), а не настоящее имя.
 - Двойная 3D-анимация: карточки броска отправляются текстом с блоками (без `rollData`), анимация — только в модалке.
 - Не затирать серверные изменения листа: только частичные правки, порядок ключей сравнивается канонически.
 - Бэкапить папку мира и исходники; кнопки восстановления системы в VTTG нет.
@@ -99,4 +104,4 @@
 
 ## Следующий шаг
 
-Релиз `0.6.1` закрывает три issue ревью кода (`#1`–`#3`) и публикует исправления по ссылке на манифест. Дальше — идеи бэклога в `docs/ideas.md` («когда совсем нечего делать»); заявка в каталог систем VTTG — опционально.
+Версия `0.7.0` добавляет существ VTTG (issue `#7`); релиз/упаковка — по отдельной команде. Дальше — идеи бэклога в `docs/ideas.md` («когда совсем нечего делать»); заявка в каталог систем VTTG — опционально.

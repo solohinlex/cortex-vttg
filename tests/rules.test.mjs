@@ -7,8 +7,15 @@ import {
   applyDoomPoolHitches,
   buildSceneRecordScope,
   buildSceneTraitPoolEntries,
+  buildCreatureTraitSets,
   createDefaultActorTemplate,
+  createDefaultCreature,
+  createDefaultCreatureSystem,
+  CREATURE_MAX_TRAITS,
   createEmptyWorldPreset,
+  formatCreatureBadge,
+  normalizeCreatureSystem,
+  normalizeCreatureTraits,
   normalizeSceneTraits,
   DEFAULT_DOOM_POOL,
   formatDoomPool,
@@ -778,4 +785,67 @@ test('состояния в пуле: первый в сете бесплате�
     ],
   );
   assert.equal(poolPlotPointCost(pool), 1);
+});
+
+test('существа: нормализация трейтов и лимит 4', () => {
+  assert.equal(CREATURE_MAX_TRAITS, 4);
+  assert.equal(normalizeCreatureTraits(null).length, 0);
+
+  const traits = normalizeCreatureTraits([
+    { id: 't1', label: 'Клыки', die: 'd8' },
+    { label: 'Когти', die: 'd20' },
+    'битый',
+    { id: 't4', label: 'Шкура', die: 'd10' },
+    { id: 't5', label: 'Лишний', die: 'd12' },
+  ]);
+
+  assert.equal(traits.length, 4);
+  assert.deepEqual(traits[0], { id: 't1', label: 'Клыки', die: 'd8' });
+  assert.deepEqual(traits[1], { id: 'creature-trait-2', label: 'Когти', die: 'd8' });
+  assert.deepEqual(traits[2], { id: 'creature-trait-3', label: '', die: 'd8' });
+  assert.deepEqual(traits[3], { id: 't4', label: 'Шкура', die: 'd10' });
+
+  const normalized = normalizeCreatureSystem({ traits, notes: 'Логово', extra: 1 });
+
+  assert.equal(normalized.notes, 'Логово');
+  assert.equal(normalized.extra, 1);
+  assert.equal(normalized.traits.length, 4);
+  assert.equal(normalizeCreatureSystem({}).notes, '');
+});
+
+test('существа: шаблон, трейт-сет и бесплатные базовые кубики', () => {
+  const template = createDefaultCreature();
+
+  assert.equal(template.entityType, 'creature');
+  assert.equal(template.name, 'Новое существо');
+  assert.equal(template.system.traits.length, 1);
+  assert.equal(createDefaultCreatureSystem().traits[0].die, 'd8');
+
+  const sets = buildCreatureTraitSets({
+    traits: [
+      { id: 't1', label: 'Клыки', die: 'd8' },
+      { id: 't2', label: '  ', die: 'd6' },
+      { id: 't3', label: 'Шкура', die: 'd10' },
+    ],
+  });
+
+  assert.equal(sets.length, 1);
+  assert.equal(sets[0].kind, 'creature');
+  assert.equal(sets[0].freeTraits, true);
+  assert.deepEqual(sets[0].traits, [
+    { id: 't1', label: 'Клыки', die: 'd8' },
+    { id: 't3', label: 'Шкура', die: 'd10' },
+  ]);
+  assert.deepEqual(buildCreatureTraitSets({ traits: [] }), []);
+
+  const pool = buildPoolDice({
+    sets,
+    selectedBySet: { creature: ['t1', 't3'] },
+  });
+
+  assert.equal(pool.length, 2);
+  assert.deepEqual(pool.map((entry) => entry.ppCost), [0, 0]);
+  assert.equal(poolPlotPointCost(pool), 0);
+  assert.equal(formatCreatureBadge({ traits: sets[0].traits }), 'd8 · d10');
+  assert.equal(formatCreatureBadge({ traits: [] }), undefined);
 });

@@ -284,3 +284,45 @@ test('normalizeActor сохраняет признак НПЦ', () => {
   assert.equal(system.normalizeActor({ name: 'Герой', system: {} }).system.isNpc, false);
   assert.equal(system.createDefaultActor().system.preset, 'custom');
 });
+
+test('существа: шаблон, нормализация, валидация и бейдж', () => {
+  const system = new CortexPrimeSystem();
+
+  const created = system.normalizeCreature({
+    entityType: 'creature',
+    name: '  Волк  ',
+    system: {
+      traits: [
+        { id: 't1', label: 'Клыки', die: 'd8' },
+        { id: 't2', label: 'Шкура', die: 'd10' },
+        { id: 't3', label: 'Хитрость', die: 'd6' },
+        { id: 't4', label: 'Нюх', die: 'd8' },
+        { id: 't5', label: 'Лишний', die: 'd12' },
+      ],
+      notes: 'Стая',
+    },
+  });
+
+  assert.equal(created.name, '  Волк  ');
+  assert.equal(created.system.traits.length, 4);
+  assert.equal(created.system.notes, 'Стая');
+  assert.equal(system.getEntityListBadge(created), 'd8 · d10 · d6 · d8');
+  assert.equal(system.getEntityListBadge({ system: {} }), undefined);
+  assert.equal(system.getEntityListBadge(null), undefined);
+
+  const template = system.createDefaultCreature();
+
+  assert.equal(template.entityType, 'creature');
+  assert.equal(template.system.traits.length, 1);
+
+  const fallback = system.normalizeCreature({ system: null });
+
+  assert.equal(fallback.name, 'Новое существо');
+  assert.equal(fallback.system.notes, '');
+  assert.equal(system.normalizeCreature('битый'), 'битый');
+
+  assert.doesNotThrow(() => system.validateCreature({ name: 'Волк', system: {} }));
+  assert.throws(() => system.validateCreature(null), /Существо должно быть объектом/);
+  assert.throws(() => system.validateCreature({ name: '   ', system: {} }), /У существа должно быть имя/);
+  assert.throws(() => system.validateCreature({ name: 'Волк', system: null }), /Поле system должно быть объектом/);
+});

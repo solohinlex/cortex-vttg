@@ -11,8 +11,11 @@ import { SYSTEM_ID, SYSTEM_NAME, SYSTEM_VERSION } from './consts.js';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import CortexSheet from './CortexSheet.vue';
+import DeleteConfirmModal from './components/DeleteConfirmModal.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
 import CompendiumDataModal from './features/compendium/CompendiumDataModal.vue';
+import CreatureSettingsModal from './features/creatures/CreatureSettingsModal.vue';
+import CreatureSheet from './features/creatures/CreatureSheet.vue';
 import GlossaryDetailModal from './features/compendium/GlossaryDetailModal.vue';
 import GlossaryListItem from './features/compendium/GlossaryListItem.vue';
 import DoomPoolModal from './features/doom-pool/DoomPoolModal.vue';
@@ -27,7 +30,9 @@ import {
 import { setSystemApi } from './systemApi.js';
 import {
   createDefaultActorTemplate,
+  createDefaultCreature as createCreatureTemplate,
   DOOM_POOL_SETTING_KEY,
+  formatCreatureBadge,
 } from '../../rules.js';
 import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 import './system.css';
@@ -57,7 +62,30 @@ VTTSystems.register(SYSTEM_ID, (api) => {
 
       return createDefaultActorTemplate(context);
     },
+
+    /** Шаблон нового существа VTTG (без id). */
+    createDefaultCreature() {
+      return createCreatureTemplate();
+    },
+
+    /** Короткий бейдж существа в списке существ: кубики его трейтов. */
+    getEntityListBadge(creature) {
+      if (!creature || typeof creature !== 'object') {
+        return undefined;
+      }
+
+      return formatCreatureBadge(creature.system);
+    },
   });
+
+  // Подтверждение удаления актёров и существ: ядро само монтирует эти окна
+  // из UI-слотов; без них удалять сущности из панелей нельзя.
+  if (typeof api.uiSystem === 'function') {
+    api.uiSystem({
+      actorDeleteConfirmModal: DeleteConfirmModal,
+      creatureDeleteConfirmModal: DeleteConfirmModal,
+    });
+  }
 
   api.actorSheet({
     actorType: 'character',
@@ -70,6 +98,8 @@ VTTSystems.register(SYSTEM_ID, (api) => {
 
   // Модалки мира/мастера: открываются через modalManager.openModal, не требуют листа.
   api.modal('ActorSettingsModal', ActorSettingsModal);
+  api.modal('CreatureSettingsModal', CreatureSettingsModal);
+  api.modal('CreatureSheet', CreatureSheet);
   api.modal('CompendiumDataModal', CompendiumDataModal);
   api.modal('GlossaryDetailModal', GlossaryDetailModal);
   api.modal('DoomPoolModal', DoomPoolModal);

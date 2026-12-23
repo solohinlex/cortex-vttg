@@ -9,11 +9,14 @@
 import {
   applyDoomPoolHitches,
   createDefaultActorTemplate,
+  createDefaultCreature as createCreatureTemplate,
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING,
   DOOM_POOL_SETTING_KEY,
+  formatCreatureBadge,
   normalizeActorSystem,
+  normalizeCreatureSystem,
   readWorldPresetFromRecords,
   WORLD_PRESET_OWNER_ID,
   WORLD_RECORD_SCOPE,
@@ -24,7 +27,7 @@ export class CortexPrimeSystem {
 
   name = 'Cortex Prime';
 
-  version = '0.6.1';
+  version = '0.7.0';
 
   api = null;
 
@@ -239,5 +242,67 @@ export class CortexPrimeSystem {
     const context = this.worldPresetContext();
 
     return createDefaultActorTemplate(context);
+  }
+
+  /**
+   * Приводит данные существа VTTG к ожидаемой форме: имя, трейты (не больше
+   * четырёх), заметки; остальные поля сохраняются.
+   * @param {Record<string, unknown>} creature
+   * @returns {Record<string, unknown>}
+   */
+  normalizeCreature(creature) {
+    if (!creature || typeof creature !== 'object') {
+      return creature;
+    }
+
+    return {
+      ...creature,
+      name: typeof creature.name === 'string' && creature.name.trim()
+        ? creature.name
+        : 'Новое существо',
+      system: normalizeCreatureSystem(creature.system),
+    };
+  }
+
+  /**
+   * Структурная проверка существа. Бросает Error при нарушении.
+   * @param {Record<string, unknown>} creature
+   */
+  validateCreature(creature) {
+    if (!creature || typeof creature !== 'object') {
+      throw new Error('Существо должно быть объектом');
+    }
+
+    if (typeof creature.name !== 'string' || !creature.name.trim()) {
+      throw new Error('У существа должно быть имя');
+    }
+
+    if (
+      creature.system !== undefined
+      && (typeof creature.system !== 'object' || creature.system === null)
+    ) {
+      throw new Error('Поле system должно быть объектом');
+    }
+  }
+
+  /**
+   * Значения по умолчанию для нового существа (без id).
+   * @returns {Record<string, unknown>}
+   */
+  createDefaultCreature() {
+    return createCreatureTemplate();
+  }
+
+  /**
+   * Короткий бейдж существа в списке существ: кубики трейтов.
+   * @param {Record<string, unknown>} creature
+   * @returns {string | undefined}
+   */
+  getEntityListBadge(creature) {
+    if (!creature || typeof creature !== 'object') {
+      return undefined;
+    }
+
+    return formatCreatureBadge(creature.system);
   }
 }

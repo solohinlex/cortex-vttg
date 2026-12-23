@@ -9,7 +9,6 @@ import { computed, ref, watch } from 'vue';
 import { emitEntityChange } from '@/core/entityUtils';
 import { useModalManager } from '@/shared_ui/composables/useModalManager';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
-import { useWorldStore } from '@/stores/worldStore';
 import {
   getPreset,
   listPresets,
@@ -42,7 +41,6 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'save', 'close', 'bring-to-front', 'update:minimized']);
 
 const modalManager = useModalManager();
-const worldStore = useWorldStore();
 const recordsStore = useSystemRecordsStore();
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
@@ -215,44 +213,6 @@ function setPreset(event) {
 
 function close() {
   emit('update:open', false);
-}
-
-const canOpenSettings = computed(() => {
-  const actor = actorFromWorld.value;
-
-  if (!actor) {
-    return false;
-  }
-
-  if (worldStore.isGM) {
-    return true;
-  }
-
-  const userId = worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId;
-
-  return Boolean(
-    userId
-    && ((Array.isArray(actor.ownerIds) && actor.ownerIds.includes(userId)) || actor.ownerId === userId),
-  );
-});
-
-function openSettings() {
-  const actor = actorFromWorld.value;
-
-  if (!actor) {
-    return;
-  }
-
-  modalManager.openModal('ActorSettingsModal', {
-    actorId: actor.id,
-    actorData: actor,
-    socket: props.socket,
-    worldId: props.worldId,
-    users: props.users,
-    worldPort: props.worldPort,
-    isAdmin: props.isAdmin,
-    zIndex: (props.zIndex || 10000) + 10,
-  });
 }
 
 function openRoll() {
@@ -476,15 +436,6 @@ async function save() {
             @click.left.exact.prevent="openRoll"
           >
             Бросить пул
-          </UButton>
-          <UButton
-            v-if="canOpenSettings"
-            variant="soft"
-            color="neutral"
-            icon="tabler:settings"
-            @click.left.exact.prevent="openSettings"
-          >
-            Настройки
           </UButton>
           <UButton
             variant="ghost"

@@ -240,9 +240,10 @@ export function normalizePlotPoints(value, fallback = 0) {
 /**
  * Собирает кубики пула из выбранных трейтов и ручных дополнений.
  * Первый выбранный трейт из сета бесплатен, каждый следующий — 1 ОС.
+ * Для сета с `freeTraits: true` (трейты существа) бесплатны все трейты.
  *
  * @param {{
- *   sets: { id: string, label: string, traits: { id: string, label: string, die: string }[] }[],
+ *   sets: { id: string, label: string, traits: { id: string, label: string, die: string }[], freeTraits?: boolean }[],
  *   selectedBySet: Record<string, string[]>,
  *   assets?: { id: string, label?: string, die: string }[],
  *   paidExtras?: { id: string, label?: string, die: string }[],
@@ -257,6 +258,7 @@ export function buildPoolDice(input) {
   for (const set of sets) {
     const traitById = new Map(set.traits.map((trait) => [trait.id, trait]));
     const selectedIds = Array.isArray(selectedBySet[set.id]) ? selectedBySet[set.id] : [];
+    const freeTraits = set.freeTraits === true;
 
     selectedIds.forEach((traitId, index) => {
       const trait = traitById.get(traitId);
@@ -273,7 +275,7 @@ export function buildPoolDice(input) {
         kind: 'trait',
         setId: set.id,
         traitId: trait.id,
-        ppCost: index === 0 ? 0 : 1,
+        ppCost: freeTraits || index === 0 ? 0 : 1,
       });
     });
   }

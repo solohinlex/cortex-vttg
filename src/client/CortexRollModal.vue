@@ -8,6 +8,7 @@
  * карточку в чат.
  */
 import { computed, reactive, ref, watch } from 'vue';
+import { HIDDEN_ENTITY_NAME, isEntityNameHidden } from '@vtt/shared';
 import { emitEntityChange } from '@/core/entityUtils';
 import { Z_INDEX } from '@/shared_ui/consts';
 import { useDiceRollerStore } from '@/stores/diceRollerStore';
@@ -23,6 +24,7 @@ import {
   DOOM_POOL_SETTING_KEY,
   SCENE_TRAITS_OWNER_ID,
   addHitchesToDoomPool,
+  buildCreatureTraitSets,
   buildPoolDice,
   buildPoolFormula,
   buildSceneRecordScope,
@@ -47,6 +49,7 @@ import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 const props = defineProps({
   open: Boolean,
   actor: { type: Object, default: null },
+  creature: { type: Object, default: null },
   socket: { type: Object, default: null },
 });
 
@@ -63,6 +66,8 @@ const SELF_STATES_SET_ID = 'states:self';
 const TARGET_STATES_SET_ID = 'states:target';
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const doomPoolEnabled = computed(() => settingsStore.getValue(DOOM_POOL_SETTING_KEY) === true);
+const sourceEntity = () => props.creature ?? props.actor ?? null;
+const sourceEntityId = () => sourceEntity()?.id ?? '';
 
 const phase = ref('build');
 const rolling = ref(false);
@@ -132,7 +137,7 @@ function resetState() {
   manual.paidExtras = [];
   manual.helps = [];
   manual.complications = [];
-  snapshot.value = props.actor ? clone(props.actor) : null;
+  snapshot.value = sourceEntity() ? clone(sourceEntity()) : null;
   activeFormula.value = '';
   activeSpentBefore.value = 0;
   activeHinderGain.value = 0;
@@ -158,7 +163,7 @@ watch(
 );
 
 watch(
-  () => props.actor?.id,
+  sourceEntityId,
   () => {
     if (props.open) {
       resetState();
@@ -168,17 +173,49 @@ watch(
 
 const system = computed(() => snapshot.value?.system ?? {});
 const actorName = computed(() => snapshot.value?.name || 'Персонаж');
-const isNpc = computed(() => Boolean(system.value.isNpc));
+const isCreature = computed(() => Boolean(props.creature) || snapshot.value?.entityType === 'creature');
+const isNpc = computed(() => Boolean(system.value.isNpc) || isCreature.value);
 const npcUsesDoomPool = computed(() => isNpc.value && doomPoolEnabled.value);
 const npcUsesGmPoints = computed(() => isNpc.value && !doomPoolEnabled.value);
+const gmEntityGenitive = computed(() => (isCreature.value ? 'существа' : 'НПЦ'));
+
+/** Имя для чата: скрытое имя существа (token.showName !== true) не раскрываем. */
+const chatName = computed(() => {
+  if (isCreature.value && snapshot.value) {
+    const entity = props.creature ?? snapshot.value;
+    const hiddenName = HIDDEN_ENTITY_NAME || 'Неизвестный';
+
+    try {
+      if (typeof isEntityNameHidden !== 'function' || isEntityNameHidden(entity)) {
+        return hiddenName;
+      }
+    } catch {
+      return hiddenName;
+    }
+  }
+
+  return actorName.value;
+});
 
 const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
-const traitSets = computed(() => collectTraitSets(system.value, { worldPreset: worldPreset.value }));
+const traitSets = computed(() => {
+  if (isCreature.value) {
+    return buildCreatureTraitSets(system.value);
+  }
+
+  return collectTraitSets(system.value, { worldPreset: worldPreset.value });
+});
 const distinctionSet = computed(() => traitSets.value.find((set) => set.id === 'distinctions') ?? null);
 
-const ownStates = computed(() => collectActorStates(system.value, { worldPreset: worldPreset.value }));
+const ownStates = computed(() => {
+  if (isCreature.value) {
+    return [];
+  }
+
+  return collectActorStates(system.value, { worldPreset: worldPreset.value });
+});
 const worldActors = computed(() => worldStore.currentWorld?.actors ?? []);
-const currentActorId = computed(() => snapshot.value?.id ?? props.actor?.id ?? null);
+const currentActorId = computed(() => snapshot.value?.id ?? props.actor?.id ?? props.creature?.id ?? null);
 const targetActorOptions = computed(() => worldActors.value.filter(
   (actor) => actor.id !== currentActorId.value,
 ));
@@ -520,6 +557,13 @@ watch(doomPoolDice, (dice) => {
 });
 
 function setExtraCost(setId) {
+  const allSets = [...traitSets.value, ...stateTraitSets.value];
+  const set = allSets.find((entry) => entry.id === setId);
+
+  if (set?.freeTraits) {
+    return 0;
+  }
+
   return Math.max(0, (selectedBySet.value[setId]?.length ?? 0) - 1);
 }
 
@@ -647,9 +691,9 @@ async function rollPool() {
     activeOpposition.value = buildOpposition(manual.complications);
 
     const rolled = distributeRolledDice(pool, rawRollData);
-    const actorId = snapshot.value?.id ?? props.actor?.id ?? null;
+    const actorId = snapshot.value?.id ?? props.actor?.id ?? props.creature?.id ?? null;
     const rawCard = buildRawRollCard({
-      title: actorName.value,
+      title: chatName.value,
       rolled,
       speakerEntityId: actorId,
     });
@@ -672,7 +716,7 @@ async function rollPool() {
           total: rawRollData.total,
           dice: rawRollData.dice,
           details: rawRollData.details ?? '',
-          label: `${actorName.value}: бросок пула`,
+          label: `${chatName.value}: бросок пула`,
         });
 
         await diceRollerStore.waitForNextAnimation();
@@ -706,7 +750,7 @@ function cleanForWrite(actor) {
 }
 
 function buildChatMessage(result, ppChange, ppNote) {
-  const actorId = snapshot.value?.id ?? props.actor?.id ?? null;
+  const actorId = snapshot.value?.id ?? props.actor?.id ?? props.creature?.id ?? null;
   const isNpcActor = isNpc.value;
   const total = effectiveTotal.value;
   const doomTotalDetail = thirdDoomRoll.value
@@ -736,7 +780,7 @@ function buildChatMessage(result, ppChange, ppNote) {
         : ` · Отличия d4: +${hinderValue} ОС мастера`
       : ` · Отличия d4: +${hinderValue} ОС`
     : '';
-  const label = `${actorName.value}: сумма ${total}, эффект ${result.effectDie}${hitchText}${hinderText}`;
+  const label = `${chatName.value}: сумма ${total}, эффект ${result.effectDie}${hitchText}${hinderText}`;
 
   const rows = [
     {
@@ -765,7 +809,7 @@ function buildChatMessage(result, ppChange, ppNote) {
       name: isNpcActor ? 'Возможности' : 'Хитчи',
       value: String(result.hitches),
       detail: (isNpcActor
-        ? '1 у НПЦ/мастера — возможность; мастер применяет вручную'
+        ? `1 у ${gmEntityGenitive.value}/мастера — возможность; мастер применяет вручную`
         : doomPoolEnabled.value
           ? `+${result.hitches} ОС игроку; +${result.hitches}d6 в Doom Pool`
           : `+${result.hitches} ОС игроку`) + ignoredNote,
@@ -849,7 +893,7 @@ function buildChatMessage(result, ppChange, ppNote) {
 
   const block = {
     icon: 'tabler:dice',
-    title: actorName.value,
+    title: chatName.value,
     badge: {
       label: `Сумма ${total} · эффект ${result.effectDie}`,
       accent: result.hitches > 0 ? 'warning' : isNpcActor ? 'neutral' : 'success',
@@ -1012,7 +1056,7 @@ async function confirmRoll() {
     if (!isNpcActor && result.hitches > 0 && messageId) {
       try {
         const payload = {
-          actorId: snapshot.value?.id ?? props.actor?.id ?? null,
+          actorId: snapshot.value?.id ?? props.actor?.id ?? props.creature?.id ?? null,
           hitches: result.hitches,
           ppSubtract: playerPpHitchesApplied,
           doomRemove: playerDoomAdded,
@@ -1121,7 +1165,7 @@ function close() {
             </template>
             <template v-else>
               <div class="cortex-section__hint">
-                НПЦ тратит кубики Doom Pool; личные ОС не используются.
+                {{ isCreature ? 'Существо' : 'НПЦ' }} тратит кубики Doom Pool; личные ОС не используются.
               </div>
               <div v-if="doomTraitCost > 0" class="cortex-section__hint">
                 Оплата доп. трейтов и состояний из Doom Pool: −{{ doomTraitCost }}
@@ -1141,6 +1185,9 @@ function close() {
               <span v-if="setExtraCost(set.id) > 0" class="cortex-chip">
                 доп. трейты: −{{ setExtraCost(set.id) }}
                 {{ npcUsesDoomPool ? 'куб. Doom Pool' : (isNpc ? 'ОС мастера' : 'ОС') }}
+              </span>
+              <span v-else-if="set.freeTraits" class="cortex-section__hint">
+                все базовые трейты бесплатны
               </span>
               <span v-else-if="npcUsesDoomPool" class="cortex-section__hint">
                 один трейт бесплатно; каждый следующий — кубик Doom Pool
@@ -1201,7 +1248,7 @@ function close() {
           <div v-if="targetActorOptions.length > 0" class="cortex-section">
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Цель</h3>
-              <span class="cortex-section__hint">состояния цели помогают в пуле</span>
+              <span class="cortex-section__hint">состояния (слабости) цели помогают в пуле</span>
             </div>
             <select v-model="targetActorId" class="cortex-select">
               <option value="">— без цели —</option>
@@ -1463,8 +1510,8 @@ function close() {
             <div v-if="selectionResult.hitches > 0 || selectionResult.ignoredHitches > 0" class="cortex-section__hint">
               <template v-if="selectionResult.hitches > 0">
                 <template v-if="isNpc">
-                  Возможности: {{ selectionResult.hitches }} — 1 у НПЦ/мастера; мастер применяет вручную,
-                  Doom Pool и ОС не меняются.
+                  Возможности: {{ selectionResult.hitches }} — 1 у {{ isCreature ? 'существа' : 'НПЦ' }}/мастера;
+                  мастер применяет вручную, Doom Pool и ОС не меняются.
                 </template>
                 <template v-else>
                   Хитчи: {{ selectionResult.hitches }} → +{{ selectionResult.hitches }} ОС игроку<template v-if="doomPoolEnabled">,
