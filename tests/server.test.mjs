@@ -28,6 +28,19 @@ function createFakeApi({ enabled = true, current = undefined } = {}) {
   };
 }
 
+function createFakeContext({ entity = { id: 'actor-1', name: 'Персонаж' }, canControl = true } = {}) {
+  return {
+    userId: 'user-1',
+    isGameMaster: false,
+    getEntity(id) {
+      return entity && id === entity.id ? entity : null;
+    },
+    canControl() {
+      return canControl;
+    },
+  };
+}
+
 test('настройки и счётчики системы', () => {
   const system = new CortexPrimeSystem();
   const settings = system.getSystemSettings();
@@ -50,7 +63,10 @@ test('handleClientEvent: хитчи добавляют d6 в Doom Pool', () => {
   const system = new CortexPrimeSystem();
 
   system.init(api);
-  const result = system.handleClientEvent({ type: 'doomPool.addHitches', amount: 2 });
+  const result = system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' },
+    createFakeContext(),
+  );
 
   assert.deepEqual(result, []);
   assert.equal(writes.length, 1);
@@ -67,7 +83,10 @@ test('handleClientEvent: без записи стартует с 2d6', () => {
   const system = new CortexPrimeSystem();
 
   system.init(api);
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 1 });
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 1, actorId: 'actor-1' },
+    createFakeContext(),
+  );
 
   assert.deepEqual(writes[0].value, { dice: ['d6', 'd6', 'd6'] });
 });
@@ -77,23 +96,88 @@ test('handleClientEvent: выключенная фича, неверные со�
   const systemDisabled = new CortexPrimeSystem();
 
   systemDisabled.init(disabled.api);
-  systemDisabled.handleClientEvent({ type: 'doomPool.addHitches', amount: 2 });
+  systemDisabled.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' },
+    createFakeContext(),
+  );
   assert.equal(disabled.writes.length, 0);
 
   const { api, writes } = createFakeApi();
   const system = new CortexPrimeSystem();
 
   system.init(api);
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 0 });
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 31 });
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 'abc' });
-  system.handleClientEvent({ type: 'unknown', amount: 2 });
-  system.handleClientEvent(null);
+  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 0, actorId: 'actor-1' }, createFakeContext());
+  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 31, actorId: 'actor-1' }, createFakeContext());
+  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 'abc', actorId: 'actor-1' }, createFakeContext());
+  system.handleClientEvent({ type: 'unknown', amount: 2, actorId: 'actor-1' }, createFakeContext());
+  system.handleClientEvent(null, createFakeContext());
   assert.equal(writes.length, 0);
 
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 30 });
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 30, actorId: 'actor-1' },
+    createFakeContext(),
+  );
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].value.dice.length, 32);
+  assert.equal(writes[0].value.dice.length, 30);
+});
+
+test('handleClientEvent: проверка прав через context и общий предел пула', () => {
+  const { api, writes } = createFakeApi();
+  const system = new CortexPrimeSystem();
+
+  system.init(api);
+
+  // Нет context, чужой персонаж, неизвестная сущность — пул не растёт.
+  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' });
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' },
+    createFakeContext({ canControl: false }),
+  );
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'foreign-actor' },
+    createFakeContext(),
+  );
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2 },
+    createFakeContext(),
+  );
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' },
+    { userId: 'user-1', isGameMaster: false },
+  );
+
+  const throwingContext = {
+    getEntity() {
+      throw new Error('boom');
+    },
+    canControl() {
+      return true;
+    },
+  };
+
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 2, actorId: 'actor-1' },
+    throwingContext,
+  );
+  assert.equal(writes.length, 0);
+
+  // Повторные события упираются в общий предел пула.
+  for (let index = 0; index < 5; index += 1) {
+    system.handleClientEvent(
+      { type: 'doomPool.addHitches', amount: 30, actorId: 'actor-1' },
+      createFakeContext(),
+    );
+  }
+
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].value.dice.length, 30);
+
+  // При полном пуле событие не пишет запись повторно.
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 1, actorId: 'actor-1' },
+    createFakeContext(),
+  );
+  assert.equal(writes.length, 1);
 });
 
 test('handleClientEvent сохраняет пресет мира в общей записи', () => {
@@ -104,12 +188,49 @@ test('handleClientEvent сохраняет пресет мира в общей �
   const system = new CortexPrimeSystem();
 
   system.init(api);
-  system.handleClientEvent({ type: 'doomPool.addHitches', amount: 1 });
+  system.handleClientEvent(
+    { type: 'doomPool.addHitches', amount: 1, actorId: 'actor-1' },
+    createFakeContext(),
+  );
 
   assert.deepEqual(writes[0].value, {
     dice: ['d8', 'd6'],
     worldPreset,
   });
+});
+
+test('пресет мира: отдельная запись и старая запись как запасной вариант', () => {
+  const worldPreset = { label: 'Мой хак', distinctions: { count: 2 } };
+  const records = new Map();
+  const api = {
+    settings: { get: () => true },
+    records: {
+      get(scope, ownerId) {
+        return records.get(`${scope}:${ownerId}`);
+      },
+      set(scope, ownerId, value, visibility) {
+        records.set(`${scope}:${ownerId}`, value);
+        return { scope, ownerId, value, visibility };
+      },
+    },
+  };
+  const system = new CortexPrimeSystem();
+
+  system.init(api);
+
+  // Новая запись: пресет и Doom Pool независимы.
+  records.set('world:cortex-prime-preset', { worldPreset });
+  records.set('world:cortex-prime', { dice: ['d8', 'd6'] });
+  assert.equal(system.createDefaultActor().system.preset, 'world');
+
+  // Старый мир: пресета в новой записи нет, но он лежит рядом с dice.
+  records.delete('world:cortex-prime-preset');
+  records.set('world:cortex-prime', { dice: ['d8', 'd6'], worldPreset });
+  assert.equal(system.createDefaultActor().system.preset, 'world');
+
+  // Новая запись приоритетнее старого поля.
+  records.set('world:cortex-prime-preset', { worldPreset: { label: 'Новый', distinctions: { count: 3 } } });
+  assert.equal(system.createDefaultActor().system.distinctions.length, 3);
 });
 
 test('пресет мира: шаблон нового актёра и нормализация', () => {

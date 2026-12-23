@@ -31,6 +31,93 @@ export function parseHitchPayload(raw) {
 }
 
 /**
+ * Автор сообщения чата. Сервер штампует его сам, клиенту он не подконтролен.
+ * @param {unknown} message
+ * @returns {string}
+ */
+export function resolveMessageAuthorId(message) {
+  if (!message || typeof message !== 'object') {
+    return '';
+  }
+
+  for (const candidate of [message.authorId, message.authorUserId, message.author?.id]) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Управляет ли пользователь актёром: по `ownerIds`, без списка — по `ownerId`.
+ * @param {unknown} actor
+ * @param {unknown} userId
+ * @returns {boolean}
+ */
+export function isActorOwnedByUser(actor, userId) {
+  if (!actor || typeof actor !== 'object' || typeof userId !== 'string' || !userId) {
+    return false;
+  }
+
+  if (Array.isArray(actor.ownerIds)) {
+    return actor.ownerIds.includes(userId);
+  }
+
+  return actor.ownerId === userId;
+}
+
+/**
+ * Сколько ОС и d6 реально спишет откат: не больше хитчей и не больше остатка.
+ * @param {Record<string, any> | null} payload
+ * @param {{ availablePlotPoints?: number, availableDoomD6?: number }} [limits]
+ * @returns {{ hitches: number, ppSubtract: number, doomRemove: number }}
+ */
+export function resolveHitchUndoAmounts(payload, limits = {}) {
+  const hitches = Math.max(0, Math.trunc(Number(payload?.hitches) || 0));
+  const clamp = (value, max) => {
+    const count = Math.min(hitches, Math.max(0, Math.trunc(Number(value) || 0)));
+    const limit = Number(max);
+
+    return Number.isFinite(limit) ? Math.min(count, Math.max(0, Math.trunc(limit))) : count;
+  };
+
+  return {
+    hitches,
+    ppSubtract: clamp(payload?.ppSubtract, limits.availablePlotPoints),
+    doomRemove: clamp(payload?.doomRemove, limits.availableDoomD6),
+  };
+}
+
+/**
+ * Подпись и подсказка GM-кнопки с именем персонажа и суммой списания.
+ * @param {{ actorName?: string, payload: Record<string, any> | null,
+ *   availablePlotPoints?: number, availableDoomD6?: number }} input
+ * @returns {{ hitches: number, ppSubtract: number, doomRemove: number, label: string, tooltip: string }}
+ */
+export function describeHitchUndo({ actorName, payload, availablePlotPoints, availableDoomD6 }) {
+  const amounts = resolveHitchUndoAmounts(payload, { availablePlotPoints, availableDoomD6 });
+  const name = typeof actorName === 'string' && actorName.trim()
+    ? actorName.trim()
+    : 'Неизвестный персонаж';
+  const changes = [];
+
+  if (amounts.ppSubtract > 0) {
+    changes.push(`−${amounts.ppSubtract} ОС`);
+  }
+
+  if (amounts.doomRemove > 0) {
+    changes.push(`−${amounts.doomRemove} d6 из Doom Pool`);
+  }
+
+  return {
+    ...amounts,
+    label: `Не учитывать хитчи (${amounts.hitches}) — ${name}`,
+    tooltip: `Персонаж: ${name}. Спишется: ${changes.length > 0 ? changes.join(', ') : 'изменений нет'}`,
+  };
+}
+
+/**
  * Убирает до `amount` кубиков d6 из Doom Pool (добавленные сервером в конец).
  * @param {string[]} dice
  * @param {number} amount

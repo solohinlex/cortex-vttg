@@ -14,12 +14,10 @@ import {
   getPreset,
   listPresets,
   normalizeActorSystem,
-  readWorldPresetFromRecord,
   WORLD_PRESET_ID,
-  WORLD_PRESET_OWNER_ID,
-  WORLD_RECORD_SCOPE,
 } from '../../rules.js';
 import { getPresetSections } from './presets/index.js';
+import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 import { resolveAssetUrl } from './utils/assetUrl.js';
 import CortexRollModal from './CortexRollModal.vue';
 
@@ -66,8 +64,7 @@ const MIGRATION_CONTAINER_KEYS = [
   'worldCustomStates',
 ];
 
-const worldRecord = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
-const worldPreset = computed(() => readWorldPresetFromRecord(worldRecord.value));
+const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
 
 const draft = ref(null);
 const base = ref(null);

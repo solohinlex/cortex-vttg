@@ -14,7 +14,8 @@ import {
   DOOM_POOL_SETTING,
   DOOM_POOL_SETTING_KEY,
   normalizeActorSystem,
-  readWorldPresetFromRecord,
+  readWorldPresetFromRecords,
+  WORLD_PRESET_OWNER_ID,
   WORLD_RECORD_SCOPE,
 } from './rules.js';
 
@@ -23,7 +24,7 @@ export class CortexPrimeSystem {
 
   name = 'Cortex Prime';
 
-  version = '0.6.0';
+  version = '0.6.1';
 
   api = null;
 
@@ -33,11 +34,21 @@ export class CortexPrimeSystem {
   }
 
   /**
-   * Текущая мировая запись (Doom Pool + пресет мира). `null`, если недоступна.
+   * Прежняя мировая запись (Doom Pool; в старых мирах — ещё и пресет).
+   * `null`, если запись недоступна.
    */
   readWorldRecord() {
     try {
       return this.api?.records?.get?.(WORLD_RECORD_SCOPE, DOOM_POOL_OWNER_ID) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Отдельная запись пресета мира. `null`, если недоступна. */
+  readWorldPresetRecord() {
+    try {
+      return this.api?.records?.get?.(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID) ?? null;
     } catch {
       return null;
     }
@@ -48,7 +59,10 @@ export class CortexPrimeSystem {
    * или запись ещё не поднята.
    */
   worldPresetContext() {
-    const preset = readWorldPresetFromRecord(this.readWorldRecord());
+    const preset = readWorldPresetFromRecords(
+      this.readWorldPresetRecord(),
+      this.readWorldRecord(),
+    );
 
     return preset ? { worldPreset: preset } : {};
   }
@@ -93,9 +107,10 @@ export class CortexPrimeSystem {
 
   /**
    * События правил от клиента. Пока одно: добавление d6 в Doom Pool за хитчи.
-   * Проверяем форму, включённость правила и границы, пишем запись мира.
+   * Проверяем форму, включённость правила, права отправителя (context из
+   * хоста: сущность существует и ею можно управлять) и границы, пишем запись мира.
    */
-  handleClientEvent(payload) {
+  handleClientEvent(payload, context) {
     if (!payload || typeof payload !== 'object' || payload.type !== 'doomPool.addHitches') {
       return [];
     }
@@ -103,6 +118,26 @@ export class CortexPrimeSystem {
     const api = this.api;
 
     if (!api || api.settings?.get?.(DOOM_POOL_SETTING_KEY) !== true) {
+      return [];
+    }
+
+    if (!context || typeof context !== 'object') {
+      return [];
+    }
+
+    const actorId = typeof payload.actorId === 'string' ? payload.actorId.trim() : '';
+
+    if (!actorId) {
+      return [];
+    }
+
+    try {
+      const entity = typeof context.getEntity === 'function' ? context.getEntity(actorId) : null;
+
+      if (!entity || typeof context.canControl !== 'function' || context.canControl(entity) !== true) {
+        return [];
+      }
+    } catch {
       return [];
     }
 
@@ -116,7 +151,7 @@ export class CortexPrimeSystem {
 
     const applied = applyDoomPoolHitches(current, payload.amount);
 
-    if (!applied) {
+    if (!applied || applied.added < 1) {
       return [];
     }
 

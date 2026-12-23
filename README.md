@@ -3,7 +3,7 @@
 Неофициальная игровая система **Cortex Prime** для [VTTG](https://new.ttg.club/vttg) (Virtual TTG Club): универсальное ядро Cortex и настраиваемый пресет мира для любого сеттинга.
 
 - Лицензия: [MIT](LICENSE).
-- Версия системы: `0.6.0` (см. `system.json`).
+- Версия системы: `0.6.1` (см. `system.json`).
 - Манифест для установки: [`system.json`](https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json).
 - План и этапы: [docs/plan.md](docs/plan.md); идеи бэклога: [docs/ideas.md](docs/ideas.md).
 
@@ -113,9 +113,9 @@ https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json
 
 ### Doom Pool (опциональное правило мира)
 
-- Включается мастером в настройках мира: **«Правила системы» → Doom Pool** (по умолчанию выключено).
+- Включается мастером в настройках мира: **«Правила системы» → Doom Pool** (по умолчанию выключено). Пул ограничен 30 кубиками.
 - Модалка **Doom Pool** (кнопка на полке действий слева от хотбара, когда правило включено): просмотр всем участникам, управление мастеру — `+ d6`, «Забрать нижний», слияние (`2×d6 → d8` и т.д.), деление кубиков, сброс к `2d6`, предупреждение при `2d12`.
-- Запись мира `scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`; в той же записи рядом с `dice` хранится определение пресета мира (`worldPreset`).
+- Запись мира `scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'` — только `dice`.
 
 ### Бросок мастера / оппозиция
 
@@ -138,7 +138,7 @@ https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json
 - **«Оппозиция»** — мастеру всегда.
 - **«Doom Pool»** — при включённом правиле: мастеру для управления, игрокам для просмотра.
 
-Doom Pool и определение пресета мира хранятся в одной мировой записи (`{ dice, worldPreset }`); писатели меняют только своё поле.
+Doom Pool (`world` / `cortex-prime`) и определение пресета мира (`world` / `cortex-prime-preset`, `{ worldPreset }`) хранятся в разных мировых записях; в старых мирах пресет читается из общей записи и переносится при сохранении мастером.
 
 ### Компендиум: справочник правил
 
@@ -150,7 +150,7 @@ Doom Pool и определение пресета мира хранятся в 
 ## Структура
 
 ```
-system.json           манифест системы (id: cortex-prime, версия 0.6.0, dataPath: ./data)
+system.json           манифест системы (id: cortex-prime, версия 0.6.1, dataPath: ./data)
 index.js              серверная часть (VttSystem: настройки, счётчики, события)
 rules.js              фасад общих правил (реэкспорт src/shared)
 src/shared/

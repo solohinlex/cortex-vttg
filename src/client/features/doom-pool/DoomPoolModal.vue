@@ -17,6 +17,7 @@ import {
   DOOM_POOL_SETTING_KEY,
   formatDoomPool,
   hasCriticalDoomPool,
+  MAX_DOOM_POOL_DICE,
   mergeDoomDice,
   mergeableDoomDice,
   normalizeDoomPool,
@@ -125,6 +126,13 @@ function applyNext(next, message) {
 }
 
 function addDie() {
+  if (dice.value.length >= MAX_DOOM_POOL_DICE) {
+    error.value = `Пул заполнен: максимум ${MAX_DOOM_POOL_DICE} кубиков`;
+    status.value = '';
+
+    return;
+  }
+
   applyNext(addDoomDie(dice.value, 'd6'), 'Добавлен d6');
 }
 

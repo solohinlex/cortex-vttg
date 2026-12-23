@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   addHitchesToDoomPool,
   addDoomDie,
+  applyDoomPoolHitches,
   buildSceneRecordScope,
   buildSceneTraitPoolEntries,
   createDefaultActorTemplate,
@@ -13,6 +14,8 @@ import {
   formatDoomPool,
   hasCriticalDoomPool,
   listPresets,
+  LEGACY_WORLD_OWNER_ID,
+  MAX_DOOM_POOL_DICE,
   mergeDoomDice,
   normalizeDoomPool,
   removeDoomDie,
@@ -32,12 +35,14 @@ import {
   normalizeWorldPreset,
   normalizeWorldSystem,
   readWorldPresetFromRecord,
+  readWorldPresetFromRecords,
   poolPlotPointCost,
   rollPool,
   stepDownDie,
   stepUpDie,
   suggestRollSelection,
   summarizeRoll,
+  WORLD_PRESET_OWNER_ID,
 } from '../rules.js';
 
 test('ступени кубиков: Step Up и Step Down', () => {
@@ -590,6 +595,18 @@ test('пресет мира: нормализация, шаблон и трей�
 
   assert.equal(readWorldPresetFromRecord({ dice: ['d6'] }), null);
   assert.equal(readWorldPresetFromRecord({ dice: ['d6'], worldPreset: source }).label, 'Мой хак');
+
+  // Новая запись пресета отдельно от Doom Pool; старая — запасной вариант.
+  assert.equal(WORLD_PRESET_OWNER_ID, 'cortex-prime-preset');
+  assert.equal(LEGACY_WORLD_OWNER_ID, 'cortex-prime');
+  assert.equal(WORLD_PRESET_OWNER_ID === LEGACY_WORLD_OWNER_ID, false);
+
+  const freshRecord = { worldPreset: { label: 'Новый' } };
+  const legacyRecord = { dice: ['d6'], worldPreset: { label: 'Старый' } };
+
+  assert.equal(readWorldPresetFromRecords(freshRecord, legacyRecord).label, 'Новый');
+  assert.equal(readWorldPresetFromRecords(undefined, legacyRecord).label, 'Старый');
+  assert.equal(readWorldPresetFromRecords({ dice: ['d6'] }, { dice: ['d6'] }), null);
 });
 
 test('шаблон «Нефритовой Империи» читается пресетом мира', () => {
@@ -645,6 +662,20 @@ test('Doom Pool: добавление d6 за хитчи и операции п�
   assert.equal(hasCriticalDoomPool(['d12', 'd6']), false);
   assert.equal(formatDoomPool(['d6', 'd6', 'd8']), '2d6 + d8');
   assert.equal(formatDoomPool([]), 'пусто');
+
+  assert.equal(MAX_DOOM_POOL_DICE, 30);
+  assert.equal(normalizeDoomPool(new Array(50).fill('d6')).length, MAX_DOOM_POOL_DICE);
+  assert.equal(addHitchesToDoomPool(new Array(29).fill('d6'), 5).length, MAX_DOOM_POOL_DICE);
+  assert.deepEqual(applyDoomPoolHitches({ dice: new Array(29).fill('d6') }, 5), {
+    dice: new Array(30).fill('d6'),
+    added: 1,
+  });
+  assert.deepEqual(applyDoomPoolHitches({ dice: new Array(30).fill('d6') }, 1), {
+    dice: new Array(30).fill('d6'),
+    added: 0,
+  });
+  assert.equal(addDoomDie(new Array(30).fill('d6')).length, MAX_DOOM_POOL_DICE);
+  assert.equal(splitDoomDie(new Array(30).fill('d6').map((_, i) => (i === 0 ? 'd8' : 'd6')), 0), null);
 });
 
 test('базовый пресет: личные состояния нормализуются и собираются для броска', () => {

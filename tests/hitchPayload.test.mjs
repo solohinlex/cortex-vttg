@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
   PLAYER_HITCHES_KIND,
   PLAYER_HITCHES_UNDONE_KIND,
+  describeHitchUndo,
+  isActorOwnedByUser,
   parseHitchPayload,
   patchHitchBlocks,
   patchHitchContent,
   removeDoomD6,
+  resolveHitchUndoAmounts,
+  resolveMessageAuthorId,
 } from '../src/client/features/rolls/hitchPayload.js';
 
 test('хитчи: виды дополнений и разбор payload', () => {
@@ -82,4 +86,55 @@ test('хитчи: правка текста карточки после отме
   assert.match(patched, /Отличия d4: \+1 ОС/);
   assert.equal(patchHitchContent(content, { hitches: 1 }).includes('хитчи: 0'), true);
   assert.equal(patchHitchContent(null, { hitches: 2 }), null);
+});
+
+test('хитчи: владение персонажем и автор сообщения', () => {
+  assert.equal(isActorOwnedByUser({ ownerIds: ['u1', 'u2'] }, 'u1'), true);
+  assert.equal(isActorOwnedByUser({ ownerIds: ['u1'] }, 'u2'), false);
+  assert.equal(isActorOwnedByUser({ ownerId: 'u1' }, 'u1'), true);
+  assert.equal(isActorOwnedByUser({ ownerIds: [], ownerId: 'u1' }, 'u1'), false);
+  assert.equal(isActorOwnedByUser(null, 'u1'), false);
+  assert.equal(isActorOwnedByUser({ ownerIds: ['u1'] }, ''), false);
+
+  assert.equal(resolveMessageAuthorId({ authorId: 'u1' }), 'u1');
+  assert.equal(resolveMessageAuthorId({ authorId: ' ', authorUserId: 'u2' }), 'u2');
+  assert.equal(resolveMessageAuthorId({ author: { id: 'u3' } }), 'u3');
+  assert.equal(resolveMessageAuthorId(null), '');
+  assert.equal(resolveMessageAuthorId({}), '');
+});
+
+test('хитчи: подпись кнопки и ограничение списания по остатку', () => {
+  assert.deepEqual(
+    resolveHitchUndoAmounts(
+      { hitches: 3, ppSubtract: 2, doomRemove: 3 },
+      { availablePlotPoints: 1, availableDoomD6: 5 },
+    ),
+    { hitches: 3, ppSubtract: 1, doomRemove: 3 },
+  );
+  assert.deepEqual(
+    resolveHitchUndoAmounts({ hitches: 2, ppSubtract: 5, doomRemove: 9 }),
+    { hitches: 2, ppSubtract: 2, doomRemove: 2 },
+  );
+
+  const described = describeHitchUndo({
+    actorName: 'Аня',
+    payload: { hitches: 2, ppSubtract: 2, doomRemove: 2 },
+    availablePlotPoints: 1,
+    availableDoomD6: 0,
+  });
+
+  assert.equal(described.label, 'Не учитывать хитчи (2) — Аня');
+  assert.equal(described.ppSubtract, 1);
+  assert.equal(described.doomRemove, 0);
+  assert.match(described.tooltip, /Персонаж: Аня/);
+  assert.match(described.tooltip, /−1 ОС/);
+  assert.doesNotMatch(described.tooltip, /Doom Pool/);
+
+  const unknown = describeHitchUndo({
+    payload: { hitches: 1, ppSubtract: 1 },
+    availablePlotPoints: 0,
+  });
+
+  assert.equal(unknown.label, 'Не учитывать хитчи (1) — Неизвестный персонаж');
+  assert.match(unknown.tooltip, /изменений нет/);
 });

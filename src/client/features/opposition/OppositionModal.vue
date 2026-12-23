@@ -19,17 +19,15 @@ import {
   DOOM_POOL_OWNER_ID,
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING_KEY,
-  WORLD_PRESET_OWNER_ID,
-  WORLD_RECORD_SCOPE,
   normalizeDoomPool,
   normalizeSceneTraits,
-  readWorldPresetFromRecord,
   SCENE_TRAITS_OWNER_ID,
 } from '../../../shared/index.js';
 import { getSystemApi } from '../../systemApi.js';
 import { useRollSelection } from '../../composables/useRollSelection.js';
 import ManualDiceEditor from '../../components/ManualDiceEditor.vue';
 import { buildRawRollCard, updateOrSendChatCard } from '../rolls/rollCard.js';
+import { readStoredWorldPreset } from '../world/worldPresetRecord.js';
 
 const props = defineProps({
   open: Boolean,
@@ -91,8 +89,7 @@ const sceneTraits = computed(() => {
     recordsStore.getRecord(sceneScope.value, SCENE_TRAITS_OWNER_ID),
   ).traits;
 });
-const worldRecordValue = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
-const worldPreset = computed(() => readWorldPresetFromRecord(worldRecordValue.value));
+const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
 const actors = computed(() => worldStore.currentWorld?.actors ?? []);
 const oppositionActor = computed(
   () => actors.value.find((actor) => actor.id === selectedActorId.value) ?? null,

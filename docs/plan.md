@@ -1,7 +1,7 @@
 # План: Cortex Prime для VTTG (cortex-vttg)
 
-Дата: 2026-12-21
-Статус: M0–M3.7, 0.3.0, 0.4.0, 0.5.0, 0.5.1 и 0.6.0 (публикация) готовы; версия системы `0.6.0` (трейты сцены, гибкие хитчи/возможности, живой пресет мира, базовый системный компендиум, состояния в бросках и оппозиции, фиксация броска в чате сразу после прокрута, релиз по ссылке на манифест). Дальше — идеи бэклога (M5) вынесены в `docs/ideas.md` «когда совсем нечего делать».
+Дата: 2026-12-23
+Статус: M0–M3.7, 0.3.0, 0.4.0, 0.5.0, 0.5.1, 0.6.0 и 0.6.1 готовы; версия системы `0.6.1` (релиз по ссылке на манифест, исправления безопасности и разнесение записей Doom Pool/пресета мира). Дальше — идеи бэклога (M5) вынесены в `docs/ideas.md` «когда совсем нечего делать».
 
 ## Контекст
 
@@ -25,7 +25,7 @@
 
 - `src/shared/core.js` — чистые правила: кубики и Step Up/Down, пул, хитчи, выбор суммы/эффекта, ОС, нормализация базовых полей и состояний.
 - `src/shared/presets/base.js` — базовый пресет `custom` (Cortex Prime): Отличия ×3, пользовательские трейт-сеты, личные состояния, ОС, заметки, `isNpc`.
-- `src/shared/presets/world.js` — живой собственный пресет мира: Отличия (заголовок/количество), трейт-сеты `fixed`/`open`, трекеры, поля (`text`/`textarea`/`number`/`die`/`select`), простые списки-таблицы, состояния; хранится в мировой записи рядом с Doom Pool. `templates/jade-empire.json` — опциональный шаблон «Нефритовой Империи» для импорта.
+- `src/shared/presets/world.js` — живой собственный пресет мира: Отличия (заголовок/количество), трейт-сеты `fixed`/`open`, трекеры, поля (`text`/`textarea`/`number`/`die`/`select`), простые списки-таблицы, состояния; хранится в отдельной мировой записи `world` / `cortex-prime-preset` (старая общая запись читается как запасной вариант). `templates/jade-empire.json` — опциональный шаблон «Нефритовой Империи» для импорта.
 - `src/shared/presets/index.js` — реестр встроенных пресетов (`custom` — базовый Cortex Prime) и мирового `world`; функции `normalizeActorSystem`, `collectTraitSets`, `collectActorStates`, `createDefaultActorTemplate` (принимают контекст `{ worldPreset }`).
 - `src/shared/features/doom-pool.js` — опциональная фича Doom Pool: нормализация, `+d6` за хитчи, слияние/деление, нижний кубик, 2d12, `applyDoomPoolHitches`.
 - `src/shared/features/scene-traits.js` — трейты сцены: нормализация `{ traits: [{ id, label, die, count }] }`, развёртка `2d6` в кубики пула.
@@ -46,12 +46,12 @@
 - `actor.system.isNpc` — признак НПЦ.
 - Базовый пресет: `plotPoints`, `distinctions` (`{ id, label, die }` — при броске выбирается d8/d4), `customSets` (`{ id, label, traits: [{ id, label, die }] }`), `states` (`[{ id, label, die, permanent, note }]` — личные состояния), `notes`.
 - Пресет мира (`preset: 'world'`): `distinctions` (количество/заголовок из мира), `worldFixedSets` (`{ [setId]: { [traitId]: die | null } }`, нет записи → базовый кубик мира, `null` → «—»), `worldOpenSets` (`{ [setId]: [{ id, label, die }] }`), `worldFields` (`{ [fieldId]: value }`, включая `select`), `worldTrackers` (`{ [trackerId]: number }`), `worldLists` (`{ [listId]: [{ id, ...колонки }] }`), `worldStateValues` (`{ [stateId]: { die, permanent, note } }` — обязательные виды), `worldCustomStates` (`[{ id, label, die, permanent, note }]` — свои), плюс `plotPoints`, `isNpc`, `notes`.
-- Мировая запись `scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`: общая для Doom Pool и пресета мира — `{ dice: [...], worldPreset: { label, distinctions: { label, count }, traitSets: [{ id, label, mode: 'fixed'|'open', traits? }], trackers: [{ id, label, count }], fields: [{ id, label, type, options?, default }], lists: [{ id, label, columns: [{ id, label, type, options? }] }], states: [{ id, label }] } }`. Все писатели меняют только своё поле, сохраняя соседнее.
+- Запись пресета мира: `scope: 'world'`, владелец `cortex-prime-preset`, `visibility: 'all'` → `{ worldPreset: { label, distinctions: { label, count }, traitSets: [{ id, label, mode: 'fixed'|'open', traits? }], trackers: [{ id, label, count }], fields: [{ id, label, type, options?, default }], lists: [{ id, label, columns: [{ id, label, type, options? }] }], states: [{ id, label }] } }`. В старых мирах пресет лежит полем `worldPreset` в общей записи `world` / `cortex-prime`; читается с запасным вариантом, при сохранении мастером переносится в новую запись и убирается из старой.
 - Шаблон `templates/jade-empire.json`: Отличия ×3, фиксированные Первоэлементы, открытые сеты Навыки/Искусства/Служба/Имущество, трекер ступени 10, select-поля Путь/Ступень, поля Потолок магии/Практика/Медитация/Прорыв предела, списки Отношения/Техники/Расходники, обязательные состояния Мутная ци/Телесная/Ментальная. В сборку `dist/` не входит — импортируется через «Пресет мира» → «Импорт».
 - Трейты сцены: запись `scope: 'scene:<id>'`, владелец `cortex-prime`, `visibility: 'all'` → `{ traits: [{ id, label, die, count }] }`; удаляется вместе со сценой.
 - Компендиум (`dataPath: "./data"`, пак `data/srd/`): `manifest.json` (`id: cortex-prime-core`, `readOnly: true`, `sources: [{ key: 'core', ... }]`), `glossary/section.json` (`dataKind: 'glossary'`), статьи `glossary/<id>.json` с полями `id`, `name`, `type: 'glossary'`, `category`, `description`, `sourceKey: 'core'`, `isSRD: false`, `isReadOnly: true`. Клиент регистрирует `api.entityCard({ type: 'glossary', ... })` и конвенционное окно `CompendiumDataModal`; статьи грузятся по `dataFile` или `dataKind` (`loadCompendiumKindByPack`).
 - Корневые поля актёра: `avatar`, `token.{imageUrl,showName,...}`, `ownerIds`, `isPublic`.
-- Doom Pool — поле `dice` в мировой записи (`scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`, рядом хранится `worldPreset`), меняет мастер; хитчи добавляет сервер по `system:client-event`.
+- Doom Pool — поле `dice` в мировой записи (`scope: 'world'`, владелец `cortex-prime`, `visibility: 'all'`), меняет мастер; хитчи добавляет сервер по `system:client-event` (проверка формы, `context.getEntity`/`canControl`, общий предел пула 30 кубиков).
 - «ОС мастера» — мировой счётчик (`key: 'gmPlotPoints'`, `visibility: 'gm'`, `editors: 'gm'`), используется НПЦ при выключенном Doom Pool.
 - Сохранение листа/настроек — частичными правками через `emitEntityChange`.
 
@@ -69,6 +69,7 @@
 - **0.5.0. Состояния в бросках:** готово — личные состояния в базовом пресете (полная секция на листе) и `collectActorStates` для обоих пресетов; в броске актёра — свои состояния и состояния выбранной цели (каждый сет: первое бесплатно, следующие за ОС/ресурс мастера); в «Оппозиции» — выбор цели и её состояния, состояния бесплатно первое и далее за свободный кубик Doom Pool с проверкой доступных и списанием после подтверждения (без Doom Pool — только одно); обновлены статья компендиума, README и тесты.
 - **0.5.1. Фиксация броска в чате:** готово — сразу после прокрута кубиков в чат отправляется сырая карточка (все значения, без суммы/эффекта), при подтверждении раскладки то же сообщение обновляется итоговым (бросок актёра и «Оппозиция»); закрытие окна без подтверждения оставляет сырую карточку, ресурсы/Doom Pool не меняются; предупреждение в окне результата, кнопка «Закрыть без подтверждения»; хелпер `rollCard.js` и тесты.
 - **M4. Упаковка и публикация:** готово (версия `0.6.0`) — `download`/`manifest` в `system.json`, `npm run pack` (`release/cortex-prime-0.6.0.zip`), установка по ссылке на манифест, тег `v0.6.0` и GitHub Release.
+- **0.6.1. Исправления по ревью и релиз:** готово — безопасность `handleClientEvent` (проверка `context.getEntity`/`canControl`, лимит Doom Pool 30 кубиков), проверка автора/владельца и подпись кнопки отката хитчей, отдельная запись пресета мира с fallback-миграцией, обновление зависимостей сборки (0 уязвимостей), CI и Dependabot, чек-лист «Границы доверия»; `npm run pack` (`release/cortex-prime-0.6.1.zip`), тег `v0.6.1` и GitHub Release.
   - финальная вычитка README/AGENTS/плана (сделано в 0.2.0, поддерживать);
   - сборка релизного zip папки `dist/`, тег версии, GitHub Release;
   - манифест `download`/`manifest` в `system.json` для установки по ссылке (опционально);
@@ -90,6 +91,7 @@
 
 - Молодой API VTTG (`1.0.137`, контракт `2.9.0`): фиксировать `compatibility`, после обновлений пересобирать; правка кода сбрасывает доверие.
 - Фиксация броска в чате (сырая карточка сразу, обновление при подтверждении) защищает от молчаливой отмены закрытием окна, но клиентская: от подмены результата через devtools не защищает — серверная валидация бросков остаётся отдельной задачей.
+- Границы доверия: события клиента и чатовые действия проверяют `context`/права/владение по чек-листу в `AGENTS.md`; жёсткие лимиты (Doom Pool — 30 кубиков) и раздельные записи пула и пресета мира снижают риск злоупотреблений и затирания данных.
 - Двойная 3D-анимация: карточки броска отправляются текстом с блоками (без `rollData`), анимация — только в модалке.
 - Не затирать серверные изменения листа: только частичные правки, порядок ключей сравнивается канонически.
 - Бэкапить папку мира и исходники; кнопки восстановления системы в VTTG нет.
@@ -97,4 +99,4 @@
 
 ## Следующий шаг
 
-M4 выполнен: релиз `0.6.0` (`system.json` с `download`/`manifest`, zip `cortex-prime-0.6.0.zip`, GitHub Release и тег `v0.6.0`). Дальше — идеи бэклога в `docs/ideas.md` («когда совсем нечего делать»); заявка в каталог систем VTTG — опционально.
+Релиз `0.6.1` закрывает три issue ревью кода (`#1`–`#3`) и публикует исправления по ссылке на манифест. Дальше — идеи бэклога в `docs/ideas.md` («когда совсем нечего делать»); заявка в каталог систем VTTG — опционально.

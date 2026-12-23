@@ -1,8 +1,10 @@
 /**
  * Живой собственный пресет мира.
  *
- * Определение хранится в мировой записи `world` / `cortex-prime` рядом с
- * Doom Pool (`{ dice, worldPreset }`). Пресет задаёт Отличия (заголовок и
+ * Определение хранится в отдельной мировой записи (`world` / `cortex-prime-preset`,
+ * `{ worldPreset }`). В старых мирах пресет лежал рядом с Doom Pool в записи
+ * `world` / `cortex-prime` — читаем его оттуда как запасной вариант, пока мастер
+ * не сохранит пресет заново. Пресет задаёт Отличия (заголовок и
  * количество), трейт-сеты (`fixed` — трейты задаёт мастер; `open` — трейты
  * формирует игрок), трекеры с кликабельными ячейками, дополнительные поля
  * (текст, многострочный текст, число, кубик, выбор), простые списки-таблицы
@@ -18,7 +20,10 @@ import {
 export const WORLD_PRESET_ID = 'world';
 export const WORLD_PRESET_LABEL = 'Пресет мира';
 export const WORLD_RECORD_SCOPE = 'world';
-export const WORLD_PRESET_OWNER_ID = 'cortex-prime';
+/** Запись пресета мира — отдельно от Doom Pool, чтобы писатели не мешали друг другу. */
+export const WORLD_PRESET_OWNER_ID = 'cortex-prime-preset';
+/** Прежняя общая запись (Doom Pool + пресет) — только для чтения старых миров. */
+export const LEGACY_WORLD_OWNER_ID = 'cortex-prime';
 export const WORLD_PRESET_FIELD = 'worldPreset';
 
 export const WORLD_FIELD_TYPES = ['text', 'textarea', 'number', 'die', 'select'];
@@ -291,6 +296,22 @@ export function readWorldPresetFromRecord(record) {
   const source = record[WORLD_PRESET_FIELD];
 
   return source && typeof source === 'object' ? normalizeWorldPreset(source) : null;
+}
+
+/**
+ * Читает пресет из первой записи, где он есть: новая запись, затем старая.
+ * @param {...unknown} records
+ */
+export function readWorldPresetFromRecords(...records) {
+  for (const record of records) {
+    const preset = readWorldPresetFromRecord(record);
+
+    if (preset) {
+      return preset;
+    }
+  }
+
+  return null;
 }
 
 /**

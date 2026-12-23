@@ -23,6 +23,9 @@ export const DOOM_POOL_SETTING = {
 /** Допустимые грани Doom Pool (без d4). */
 export const DOOM_POOL_DICE = ['d6', 'd8', 'd10', 'd12'];
 
+/** Верхний предел пула: защищает запись мира от бесконечного роста. */
+export const MAX_DOOM_POOL_DICE = 30;
+
 /** Пул по умолчанию в начале сцены. */
 export const DEFAULT_DOOM_POOL = ['d6', 'd6'];
 
@@ -40,23 +43,24 @@ export function normalizeDoomPool(value, fallback = DEFAULT_DOOM_POOL) {
       : null;
 
   if (!source) {
-    return [...fallback];
+    return [...fallback].slice(0, MAX_DOOM_POOL_DICE);
   }
 
-  return source.filter((die) => DOOM_POOL_DICE.includes(die));
+  return source.filter((die) => DOOM_POOL_DICE.includes(die)).slice(0, MAX_DOOM_POOL_DICE);
 }
 
 /**
- * Добавляет d6 за каждый хитч.
+ * Добавляет d6 за каждый хитч, не превышая предел пула.
  * @param {string[]} pool
  * @param {number} hitches
  * @returns {string[]}
  */
 export function addHitchesToDoomPool(pool, hitches) {
-  const result = [...(pool ?? [])];
+  const result = [...(pool ?? [])].slice(0, MAX_DOOM_POOL_DICE);
   const count = Math.max(0, Math.trunc(Number(hitches) || 0));
+  const room = Math.max(0, MAX_DOOM_POOL_DICE - result.length);
 
-  for (let index = 0; index < count; index += 1) {
+  for (let index = 0; index < Math.min(count, room); index += 1) {
     result.push('d6');
   }
 
@@ -80,10 +84,11 @@ export function applyDoomPoolHitches(currentValue, amount) {
   }
 
   const pool = normalizeDoomPool(currentValue);
+  const dice = addHitchesToDoomPool(pool, count);
 
   return {
-    dice: addHitchesToDoomPool(pool, count),
-    added: count,
+    dice,
+    added: dice.length - pool.length,
   };
 }
 
@@ -94,7 +99,13 @@ export function applyDoomPoolHitches(currentValue, amount) {
  * @returns {string[]}
  */
 export function addDoomDie(pool, die = 'd6') {
-  return [...(pool ?? []), DOOM_POOL_DICE.includes(die) ? die : 'd6'];
+  const result = [...(pool ?? [])];
+
+  if (result.length >= MAX_DOOM_POOL_DICE) {
+    return result;
+  }
+
+  return [...result, DOOM_POOL_DICE.includes(die) ? die : 'd6'];
 }
 
 /**
@@ -204,6 +215,10 @@ export function splitDoomDie(pool, index) {
     : [steps[stepIndex - 1], steps[stepIndex - 1]];
 
   result.splice(index, 1, ...replacement);
+
+  if (result.length > MAX_DOOM_POOL_DICE) {
+    return null;
+  }
 
   return result;
 }

@@ -19,19 +19,17 @@ import DoomPoolModal from './features/doom-pool/DoomPoolModal.vue';
 import OppositionModal from './features/opposition/OppositionModal.vue';
 import SceneTraitsModal from './features/scene/SceneTraitsModal.vue';
 import WorldPresetModal from './features/world/WorldPresetModal.vue';
+import { PLAYER_HITCHES_KIND } from './features/rolls/hitchPayload.js';
 import {
-  PLAYER_HITCHES_KIND,
-  parseHitchPayload,
-} from './features/rolls/hitchPayload.js';
-import { undoPlayerHitches } from './features/rolls/playerHitches.js';
+  describeHitchUndoAction,
+  undoPlayerHitches,
+} from './features/rolls/playerHitches.js';
 import { setSystemApi } from './systemApi.js';
 import {
   createDefaultActorTemplate,
   DOOM_POOL_SETTING_KEY,
-  readWorldPresetFromRecord,
-  WORLD_PRESET_OWNER_ID,
-  WORLD_RECORD_SCOPE,
 } from '../../rules.js';
+import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 import './system.css';
 
 VTTSystems.register(SYSTEM_ID, (api) => {
@@ -48,9 +46,7 @@ VTTSystems.register(SYSTEM_ID, (api) => {
 
       try {
         const recordsStore = useSystemRecordsStore(api.pinia);
-        const preset = readWorldPresetFromRecord(
-          recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID),
-        );
+        const preset = readStoredWorldPreset(recordsStore);
 
         if (preset) {
           context = { worldPreset: preset };
@@ -97,18 +93,7 @@ VTTSystems.register(SYSTEM_ID, (api) => {
           label: 'Не учитывать хитчи',
           icon: 'tabler:arrow-back-up',
           gmOnly: true,
-          view: (followUp) => {
-            const payload = parseHitchPayload(followUp?.payload);
-
-            if (!payload || payload.undone || !(Number(payload.hitches) > 0)) {
-              return { hidden: true };
-            }
-
-            return {
-              label: `Не учитывать хитчи (${payload.hitches})`,
-              tooltip: 'Откатить +ОС игроку и кубики d6 в Doom Pool',
-            };
-          },
+          view: (followUp) => describeHitchUndoAction({ api, followUp }),
           run: ({ message, followUp }) => undoPlayerHitches({ api, message, followUp }),
         },
       ],

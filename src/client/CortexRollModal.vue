@@ -22,10 +22,7 @@ import {
   DOOM_POOL_SCOPE,
   DOOM_POOL_SETTING_KEY,
   SCENE_TRAITS_OWNER_ID,
-  WORLD_PRESET_OWNER_ID,
-  WORLD_RECORD_SCOPE,
   addHitchesToDoomPool,
-  readWorldPresetFromRecord,
   buildPoolDice,
   buildPoolFormula,
   buildSceneRecordScope,
@@ -45,6 +42,7 @@ import { getSystemApi } from './systemApi.js';
 import ManualDiceEditor from './components/ManualDiceEditor.vue';
 import { PLAYER_HITCHES_KIND } from './features/rolls/hitchPayload.js';
 import { buildRawRollCard, updateOrSendChatCard } from './features/rolls/rollCard.js';
+import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 
 const props = defineProps({
   open: Boolean,
@@ -174,8 +172,7 @@ const isNpc = computed(() => Boolean(system.value.isNpc));
 const npcUsesDoomPool = computed(() => isNpc.value && doomPoolEnabled.value);
 const npcUsesGmPoints = computed(() => isNpc.value && !doomPoolEnabled.value);
 
-const worldRecordValue = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
-const worldPreset = computed(() => readWorldPresetFromRecord(worldRecordValue.value));
+const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
 const traitSets = computed(() => collectTraitSets(system.value, { worldPreset: worldPreset.value }));
 const distinctionSet = computed(() => traitSets.value.find((set) => set.id === 'distinctions') ?? null);
 

@@ -6,8 +6,9 @@
  * (`fixed` — фиксированный набор трейтов, `open` — трейты формирует игрок),
  * трекеры, поля (включая выбор), простые списки-таблицы и обязательные виды
  * состояний; пресет можно экспортировать и импортировать JSON-файлом.
- * Определение хранится в мировой записи вместе с Doom Pool
- * (`{ dice, worldPreset }`).
+ * Определение хранится в отдельной мировой записи (`world` /
+ * `cortex-prime-preset`, `{ worldPreset }`); в старых мирах читается из
+ * общей записи с Doom Pool, а при сохранении переносится в новую.
  */
 import { computed, ref, watch } from 'vue';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
@@ -15,6 +16,7 @@ import { useWorldStore } from '@/stores/worldStore';
 import TraitListEditor from '../../components/TraitListEditor.vue';
 import {
   DIE_STEPS,
+  LEGACY_WORLD_OWNER_ID,
   WORLD_DISTINCTIONS_MAX,
   WORLD_DISTINCTIONS_MIN,
   WORLD_FIELD_TYPES,
@@ -26,8 +28,8 @@ import {
   WORLD_TRACKER_MIN_CELLS,
   createEmptyWorldPreset,
   normalizeWorldPreset,
-  readWorldPresetFromRecord,
 } from '../../../shared/index.js';
+import { readStoredWorldPreset } from './worldPresetRecord.js';
 
 const props = defineProps({
   open: Boolean,
@@ -52,8 +54,7 @@ const error = ref('');
 const fileInput = ref(null);
 
 const isGm = computed(() => Boolean(worldStore.isGM));
-const recordValue = computed(() => recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID));
-const existingPreset = computed(() => readWorldPresetFromRecord(recordValue.value));
+const existingPreset = computed(() => readStoredWorldPreset(recordsStore));
 const distinctionCountOptions = Array.from(
   { length: WORLD_DISTINCTIONS_MAX - WORLD_DISTINCTIONS_MIN + 1 },
   (_, index) => WORLD_DISTINCTIONS_MIN + index,
@@ -419,17 +420,41 @@ async function save() {
 
   try {
     const preset = cleanPresetForSave();
-    const currentRecord = recordsStore.getRecord(WORLD_RECORD_SCOPE, WORLD_PRESET_OWNER_ID);
-    const existing = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
     const outcome = recordsStore.setRecord(
       WORLD_RECORD_SCOPE,
       WORLD_PRESET_OWNER_ID,
-      { ...existing, [WORLD_PRESET_FIELD]: preset },
+      { [WORLD_PRESET_FIELD]: preset },
       'all',
     );
 
     if (outcome && typeof outcome.then === 'function') {
       await outcome;
+    }
+
+    // Старый мир: убираем пресет из общей записи с Doom Pool, сохраняя dice.
+    try {
+      const legacyRecord = recordsStore.getRecord(WORLD_RECORD_SCOPE, LEGACY_WORLD_OWNER_ID);
+
+      if (
+        legacyRecord
+        && typeof legacyRecord === 'object'
+        && Object.prototype.hasOwnProperty.call(legacyRecord, WORLD_PRESET_FIELD)
+      ) {
+        const cleaned = { ...legacyRecord };
+        delete cleaned[WORLD_PRESET_FIELD];
+        const cleanupOutcome = recordsStore.setRecord(
+          WORLD_RECORD_SCOPE,
+          LEGACY_WORLD_OWNER_ID,
+          cleaned,
+          'all',
+        );
+
+        if (cleanupOutcome && typeof cleanupOutcome.then === 'function') {
+          await cleanupOutcome;
+        }
+      }
+    } catch {
+      // Новая запись уже сохранена — остаток старой перенесётся позже.
     }
 
     draft.value = clone(preset);
