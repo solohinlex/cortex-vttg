@@ -4,7 +4,6 @@ import {
   PLAYER_HITCHES_KIND,
   PLAYER_HITCHES_UNDONE_KIND,
   describeHitchUndo,
-  isActorOwnedByUser,
   parseHitchPayload,
   patchHitchBlocks,
   patchHitchContent,
@@ -88,14 +87,7 @@ test('хитчи: правка текста карточки после отме
   assert.equal(patchHitchContent(null, { hitches: 2 }), null);
 });
 
-test('хитчи: владение персонажем и автор сообщения', () => {
-  assert.equal(isActorOwnedByUser({ ownerIds: ['u1', 'u2'] }, 'u1'), true);
-  assert.equal(isActorOwnedByUser({ ownerIds: ['u1'] }, 'u2'), false);
-  assert.equal(isActorOwnedByUser({ ownerId: 'u1' }, 'u1'), true);
-  assert.equal(isActorOwnedByUser({ ownerIds: [], ownerId: 'u1' }, 'u1'), false);
-  assert.equal(isActorOwnedByUser(null, 'u1'), false);
-  assert.equal(isActorOwnedByUser({ ownerIds: ['u1'] }, ''), false);
-
+test('хитчи: автор сообщения', () => {
   assert.equal(resolveMessageAuthorId({ authorId: 'u1' }), 'u1');
   assert.equal(resolveMessageAuthorId({ authorId: ' ', authorUserId: 'u2' }), 'u2');
   assert.equal(resolveMessageAuthorId({ author: { id: 'u3' } }), 'u3');

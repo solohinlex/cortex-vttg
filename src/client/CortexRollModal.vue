@@ -14,7 +14,6 @@ import { Z_INDEX } from '@/shared_ui/consts';
 import { useDiceRollerStore } from '@/stores/diceRollerStore';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
-import { useTargetStore } from '@/stores/targetStore';
 import { useWorldCountersStore } from '@/stores/worldCountersStore';
 import { useWorldStore } from '@/stores/worldStore';
 import { getActiveSocket } from '@/system-runtime/activeSocket';
@@ -41,13 +40,14 @@ import {
   poolPlotPointCost,
 } from '../../rules.js';
 import { useRollSelection } from './composables/useRollSelection.js';
+import { useTargetActorInfo } from './composables/useTargetActorInfo.js';
 import { SYSTEM_ID } from './consts.js';
 import { getSystemApi } from './systemApi.js';
 import ManualDiceEditor from './components/ManualDiceEditor.vue';
 import { PLAYER_HITCHES_KIND } from './features/rolls/hitchPayload.js';
 import { buildRawRollCard, updateOrSendChatCard } from './features/rolls/rollCard.js';
-import { resolveTargetActor } from './features/rolls/targetActor.js';
 import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
+import { cloneJson } from './utils/clone.js';
 
 const props = defineProps({
   open: Boolean,
@@ -70,12 +70,10 @@ const settingsStore = useSystemSettingsStore();
 const recordsStore = useSystemRecordsStore();
 const countersStore = useWorldCountersStore();
 const worldStore = useWorldStore();
-const targetStore = useTargetStore();
 
 const GM_POINTS_COUNTER_ID = `${SYSTEM_ID}:gmPlotPoints`;
 const SELF_STATES_SET_ID = 'states:self';
 const TARGET_STATES_SET_ID = 'states:target';
-const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const doomPoolEnabled = computed(() => settingsStore.getValue(DOOM_POOL_SETTING_KEY) === true);
 const sourceEntity = () => props.creature ?? props.actor ?? null;
 const sourceEntityId = () => sourceEntity()?.id ?? '';
@@ -147,7 +145,7 @@ function resetState() {
   manual.paidExtras = [];
   manual.helps = [];
   manual.complications = [];
-  snapshot.value = sourceEntity() ? clone(sourceEntity()) : null;
+  snapshot.value = sourceEntity() ? cloneJson(sourceEntity()) : null;
   activeFormula.value = '';
   activeSpentBefore.value = 0;
   activeHinderGain.value = 0;
@@ -227,29 +225,18 @@ const ownStates = computed(() => {
 });
 const worldActors = computed(() => worldStore.currentWorld?.actors ?? []);
 const currentActorId = computed(() => snapshot.value?.id ?? props.actor?.id ?? props.creature?.id ?? null);
-const targetEntityId = computed(() => {
-  const id = targetStore.targetActorId;
-
-  return typeof id === 'string' ? id : '';
-});
-const targetStoreName = computed(() => {
-  const name = targetStore.targetName;
-
-  return typeof name === 'string' ? name : '';
+const {
+  targetEntityId,
+  targetActor,
+  targetName: targetLabel,
+  targetStates,
+} = useTargetActorInfo({
+  actors: worldActors,
+  worldPreset,
+  excludeActorId: currentActorId,
 });
 const targetSelf = computed(() => Boolean(
   targetEntityId.value && currentActorId.value && targetEntityId.value === currentActorId.value
-));
-const targetActor = computed(() => resolveTargetActor({
-  targetActorId: targetEntityId.value,
-  actors: worldActors.value,
-  excludeActorId: currentActorId.value,
-}));
-const targetLabel = computed(() => targetActor.value?.name || targetStoreName.value || 'Цель');
-const targetStates = computed(() => (
-  targetActor.value
-    ? collectActorStates(targetActor.value.system ?? {}, { worldPreset: worldPreset.value })
-    : []
 ));
 const ownStateTraits = computed(() => ownStates.value
   .filter((state) => state.die)
@@ -765,7 +752,7 @@ async function rollPool() {
 }
 
 function cleanForWrite(actor) {
-  const copy = clone(actor) ?? {};
+  const copy = cloneJson(actor) ?? {};
 
   delete copy.ownerId;
   delete copy.ownerIds;

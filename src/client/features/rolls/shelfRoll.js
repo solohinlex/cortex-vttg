@@ -7,7 +7,7 @@
  * он владеет (`ownerIds`, без списка — `ownerId`). Без пользователя и без прав
  * мастера — отказ (fail-closed).
  */
-import { isActorOwnedByUser } from './hitchPayload.js';
+import { isActorOwnedByUser } from '../../utils/access.js';
 
 export const SHELF_ROLL_REASON_NONE = 'none';
 export const SHELF_ROLL_REASON_UNAVAILABLE = 'unavailable';

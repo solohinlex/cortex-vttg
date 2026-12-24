@@ -18,7 +18,9 @@ import {
 } from '../../rules.js';
 import { getPresetSections } from './presets/index.js';
 import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
+import { isWorldGm, resolveCurrentUserId } from './utils/access.js';
 import { resolveAssetUrl } from './utils/assetUrl.js';
+import { cloneJson as clone } from './utils/clone.js';
 import ActorSummaryView from './features/actor-visibility/ActorSummaryView.vue';
 import { resolveActorViewMode } from './features/actor-visibility/actorVisibility.js';
 import CortexRollModal from './CortexRollModal.vue';
@@ -47,12 +49,8 @@ const modalManager = useModalManager();
 const recordsStore = useSystemRecordsStore();
 const worldStore = useWorldStore();
 
-const isGm = computed(() => Boolean(worldStore.isGM));
-const currentUserId = computed(
-  () => worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId ?? null,
-);
-
-const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
+const isGm = computed(() => isWorldGm(worldStore));
+const currentUserId = computed(() => resolveCurrentUserId(worldStore));
 
 /**
  * Контейнеры system, которых могло не быть у старых актёров до появления

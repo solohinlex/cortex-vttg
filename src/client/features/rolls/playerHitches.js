@@ -12,23 +12,12 @@ import {
   DOOM_POOL_SCOPE,
   normalizeDoomPool,
 } from '../../../shared/index.js';
+import { isActorOwnedByUser, isWorldGm, resolveCurrentUserId } from '../../utils/access.js';
+import { cloneJson } from '../../utils/clone.js';
 import {
   PLAYER_HITCHES_UNDONE_KIND,
   describeHitchUndo,
-  isActorOwnedByUser,
-  parseHitchPayload,
-  patchHitchBlocks,
-  patchHitchContent,
-  removeDoomD6,
-  resolveHitchUndoAmounts,
-  resolveMessageAuthorId,
-} from './hitchPayload.js';
-
-export {
-  PLAYER_HITCHES_KIND,
-  PLAYER_HITCHES_UNDONE_KIND,
-  describeHitchUndo,
-  isActorOwnedByUser,
+  describeHitchUndoShortfall,
   parseHitchPayload,
   patchHitchBlocks,
   patchHitchContent,
@@ -41,7 +30,7 @@ export {
 const startedUndoActions = new Set();
 
 function cleanForWrite(actor) {
-  const copy = JSON.parse(JSON.stringify(actor ?? {}));
+  const copy = cloneJson(actor ?? {});
 
   delete copy.ownerId;
   delete copy.ownerIds;
@@ -57,12 +46,6 @@ function findActor(worldStore, actorId) {
   }
 
   return (worldStore.currentWorld?.actors ?? []).find((entry) => entry.id === id) ?? null;
-}
-
-function currentUserId(worldStore) {
-  const id = worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId;
-
-  return typeof id === 'string' ? id : '';
 }
 
 /**
@@ -136,7 +119,7 @@ export async function undoPlayerHitches({ api, message, followUp }) {
 
   const worldStore = useWorldStore(api.pinia);
 
-  if (!worldStore.isGM) {
+  if (!isWorldGm(worldStore)) {
     return;
   }
 
@@ -152,8 +135,8 @@ export async function undoPlayerHitches({ api, message, followUp }) {
     throw new Error('Не удалось определить автора сообщения');
   }
 
-  const currentId = currentUserId(worldStore);
-  const authorIsCurrentGm = Boolean(worldStore.isGM && currentId && authorId === currentId);
+  const currentId = resolveCurrentUserId(worldStore);
+  const authorIsCurrentGm = Boolean(currentId && authorId === currentId);
 
   if (!authorIsCurrentGm && !isActorOwnedByUser(actor, authorId)) {
     throw new Error('Персонаж не принадлежит автору броска');
@@ -175,21 +158,11 @@ export async function undoPlayerHitches({ api, message, followUp }) {
   });
 
   if (!plan.canApply) {
-    if (plan.checkFailed) {
-      throw new Error('Не удалось проверить остаток ОС и Doom Pool');
-    }
-
-    const missing = [];
-
-    if (plan.shortPlotPoints > 0) {
-      missing.push(`${plan.shortPlotPoints} ОС`);
-    }
-
-    if (plan.shortDoomD6 > 0) {
-      missing.push(`${plan.shortDoomD6} d6 Doom Pool`);
-    }
-
-    throw new Error(`Недостаточно ресурсов для отмены хитчей: не хватает ${missing.join(' и ')}`);
+    throw new Error(
+      plan.checkFailed
+        ? 'Не удалось проверить остаток ОС и Doom Pool'
+        : `Недостаточно ресурсов для отмены хитчей: ${describeHitchUndoShortfall(plan)}`,
+    );
   }
 
   const { hitches, ppSubtract, doomRemove } = plan;

@@ -10,7 +10,9 @@ import AssetBrowser from '@/shared_ui/components/AssetBrowser.vue';
 import { emitEntityChange } from '@/core/entityUtils';
 import { useChatStore } from '@/stores/chatStore';
 import { useWorldStore } from '@/stores/worldStore';
+import { isActorOwnedByUser, isWorldGm, resolveCurrentUserId } from '../../utils/access.js';
 import { resolveAssetUrl } from '../../utils/assetUrl.js';
+import { cloneJson } from '../../utils/clone.js';
 
 const props = defineProps({
   open: Boolean,
@@ -70,10 +72,8 @@ const creature = computed(() => {
 });
 
 const currentWorld = computed(() => worldStore.currentWorld ?? null);
-const isGm = computed(() => Boolean(worldStore.isGM));
-const currentUserId = computed(
-  () => worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId ?? null,
-);
+const isGm = computed(() => isWorldGm(worldStore));
+const currentUserId = computed(() => resolveCurrentUserId(worldStore));
 
 const availableUsers = computed(() => {
   if (Array.isArray(props.users) && props.users.length > 0) {
@@ -103,8 +103,7 @@ const canEdit = computed(() => {
     return false;
   }
 
-  return (Array.isArray(data.ownerIds) && data.ownerIds.includes(currentUserId.value))
-    || data.ownerId === currentUserId.value;
+  return isActorOwnedByUser(data, currentUserId.value);
 });
 
 const avatarPreview = computed(() => resolveAssetUrl(avatar.value, worldPort.value));
@@ -191,7 +190,7 @@ function useAvatarForToken() {
 }
 
 function cleanBase(data) {
-  const copy = JSON.parse(JSON.stringify(data ?? {}));
+  const copy = cloneJson(data ?? {});
 
   delete copy.ownerId;
 

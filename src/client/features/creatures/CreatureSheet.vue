@@ -18,6 +18,7 @@ import {
   normalizeCreatureSystem,
 } from '../../../../rules.js';
 import { resolveAssetUrl } from '../../utils/assetUrl.js';
+import { cloneJson as clone } from '../../utils/clone.js';
 import CortexRollModal from '../../CortexRollModal.vue';
 
 const props = defineProps({
@@ -44,7 +45,6 @@ const emit = defineEmits(['update:open', 'save', 'close', 'bring-to-front', 'upd
 const modalManager = useModalManager();
 const worldStore = useWorldStore();
 
-const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const newTraitId = () => `creature-trait-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 const draft = ref(null);

@@ -11,7 +11,7 @@
  * бросках и «Оппозиции», поэтому показываются при любом режиме.
  */
 import { collectTraitSets } from '../../../../rules.js';
-import { isActorOwnedByUser } from '../rolls/hitchPayload.js';
+import { isActorOwnedByUser } from '../../utils/access.js';
 
 export const ACTOR_VIEW_FULL = 'full';
 export const ACTOR_VIEW_PUBLIC = 'public';

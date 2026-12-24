@@ -8,13 +8,11 @@ import { computed, ref, watch } from 'vue';
 import { useDiceRollerStore } from '@/stores/diceRollerStore';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
-import { useTargetStore } from '@/stores/targetStore';
 import { useWorldStore } from '@/stores/worldStore';
 import {
   buildPoolFormula,
   buildSceneRecordScope,
   buildSceneTraitPoolEntries,
-  collectActorStates,
   DEFAULT_DOOM_POOL,
   distributeRolledDice,
   DOOM_POOL_OWNER_ID,
@@ -26,9 +24,9 @@ import {
 } from '../../../shared/index.js';
 import { getSystemApi } from '../../systemApi.js';
 import { useRollSelection } from '../../composables/useRollSelection.js';
+import { useTargetActorInfo } from '../../composables/useTargetActorInfo.js';
 import ManualDiceEditor from '../../components/ManualDiceEditor.vue';
 import { buildRawRollCard, updateOrSendChatCard } from '../rolls/rollCard.js';
-import { resolveTargetActor } from '../rolls/targetActor.js';
 import { readStoredWorldPreset } from '../world/worldPresetRecord.js';
 
 const props = defineProps({
@@ -48,7 +46,6 @@ const diceRollerStore = useDiceRollerStore();
 const settingsStore = useSystemSettingsStore();
 const recordsStore = useSystemRecordsStore();
 const worldStore = useWorldStore();
-const targetStore = useTargetStore();
 
 const phase = ref('build');
 const rolling = ref(false);
@@ -93,27 +90,16 @@ const sceneTraits = computed(() => {
 });
 const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
 const actors = computed(() => worldStore.currentWorld?.actors ?? []);
-const targetEntityId = computed(() => {
-  const id = targetStore.targetActorId;
-
-  return typeof id === 'string' ? id : '';
+const {
+  targetEntityId,
+  targetActor,
+  targetName,
+  targetStates: actorStates,
+} = useTargetActorInfo({
+  actors,
+  worldPreset,
 });
-const targetStoreName = computed(() => {
-  const name = targetStore.targetName;
-
-  return typeof name === 'string' ? name : '';
-});
-const targetActor = computed(() => resolveTargetActor({
-  targetActorId: targetEntityId.value,
-  actors: actors.value,
-}));
-const targetName = computed(() => targetActor.value?.name || targetStoreName.value || 'Цель');
-const targetStates = computed(() => (
-  targetActor.value
-    ? collectActorStates(targetActor.value.system ?? {}, { worldPreset: worldPreset.value })
-      .filter((state) => state.die)
-    : []
-));
+const targetStates = computed(() => actorStates.value.filter((state) => state.die));
 
 const freeDoomPaymentDice = computed(() => doomDice.value
   .map((die, index) => ({ die, index }))

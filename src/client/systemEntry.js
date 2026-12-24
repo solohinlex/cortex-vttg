@@ -37,6 +37,7 @@ import {
   SHELF_ROLL_REASON_UNAVAILABLE,
 } from './features/rolls/shelfRoll.js';
 import { setSystemApi } from './systemApi.js';
+import { isWorldGm, resolveCurrentUserId } from './utils/access.js';
 import {
   createDefaultActorTemplate,
   createDefaultCreature as createCreatureTemplate,
@@ -180,18 +181,14 @@ VTTSystems.register(SYSTEM_ID, (api) => {
 
   function resolveShelfRoll(worldStore, context = {}) {
     const world = worldStore.currentWorld ?? null;
-    const userId = worldStore.currentUser?.id
-      ?? worldStore.connectionState?.loggedAsUserId
-      ?? '';
-    const isGM = worldStore.isGM === true;
 
     return resolveShelfRollTarget({
       tokenIds: currentSceneTokenIds(worldStore, context),
       tokens: worldStore.currentScene?.tokens,
       actors: world?.actors,
       creatures: world?.creatures,
-      isGM,
-      userId,
+      isGM: isWorldGm(worldStore),
+      userId: resolveCurrentUserId(worldStore),
     });
   }
 
@@ -311,7 +308,7 @@ VTTSystems.register(SYSTEM_ID, (api) => {
           worldStore = null;
         }
 
-        const isGM = worldStore ? worldStore.isGM === true : context.isGM === true;
+        const isGM = worldStore ? isWorldGm(worldStore) : context.isGM === true;
 
         if (worldStore) {
           buttons.push(buildShelfRollButton(worldStore, context));

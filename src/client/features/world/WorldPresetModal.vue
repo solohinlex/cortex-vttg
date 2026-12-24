@@ -29,6 +29,7 @@ import {
   createEmptyWorldPreset,
   normalizeWorldPreset,
 } from '../../../shared/index.js';
+import { cloneJson as clone } from '../../utils/clone.js';
 import { readStoredWorldPreset } from './worldPresetRecord.js';
 
 const props = defineProps({
@@ -74,8 +75,6 @@ const listColumnTypeLabels = {
   checkbox: 'Флажок',
   select: 'Выбор',
 };
-
-const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 
 function newId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

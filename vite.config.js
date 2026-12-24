@@ -18,18 +18,17 @@ const HOST_MODULES = [
   '@vtt/shared',
   '@/core/entityUtils',
   '@/core/compendiumDataClient',
+  '@/shared_ui/components/AssetBrowser.vue',
   '@/shared_ui/composables/useModalManager',
   '@/shared_ui/consts',
-  '@/shared_ui/components/AssetBrowser.vue',
   '@/stores/chatStore',
-  '@/system-runtime/activeSocket',
   '@/stores/diceRollerStore',
-  '@/stores/systemSettingsStore',
   '@/stores/systemRecordsStore',
   '@/stores/systemSettingsStore',
   '@/stores/targetStore',
   '@/stores/worldCountersStore',
   '@/stores/worldStore',
+  '@/system-runtime/activeSocket',
 ];
 
 const EXTERNAL = new Set(HOST_MODULES);

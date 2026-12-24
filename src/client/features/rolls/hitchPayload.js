@@ -4,6 +4,7 @@
  * Без импортов хоста — используются и в `playerHitches.js`, и в тестах.
  */
 import { SYSTEM_ID } from '../../consts.js';
+import { cloneJson } from '../../utils/clone.js';
 
 export const PLAYER_HITCHES_KIND = `${SYSTEM_ID}:player-hitches`;
 export const PLAYER_HITCHES_UNDONE_KIND = `${SYSTEM_ID}:player-hitches-undone`;
@@ -47,24 +48,6 @@ export function resolveMessageAuthorId(message) {
   }
 
   return '';
-}
-
-/**
- * Управляет ли пользователь актёром: по `ownerIds`, без списка — по `ownerId`.
- * @param {unknown} actor
- * @param {unknown} userId
- * @returns {boolean}
- */
-export function isActorOwnedByUser(actor, userId) {
-  if (!actor || typeof actor !== 'object' || typeof userId !== 'string' || !userId) {
-    return false;
-  }
-
-  if (Array.isArray(actor.ownerIds)) {
-    return actor.ownerIds.includes(userId);
-  }
-
-  return actor.ownerId === userId;
 }
 
 /**
@@ -129,6 +112,34 @@ export function resolveHitchUndoAmounts(payload, limits = {}) {
 }
 
 /**
+ * Короткая причина, почему откат хитчей ничего не спишет.
+ * @param {{ canApply?: boolean, checkFailed?: boolean, shortPlotPoints?: number,
+ *   shortDoomD6?: number } | null | undefined} plan
+ * @returns {string}
+ */
+export function describeHitchUndoShortfall(plan) {
+  if (!plan || plan.canApply) {
+    return '';
+  }
+
+  if (plan.checkFailed) {
+    return 'не удалось проверить остаток ОС и Doom Pool';
+  }
+
+  const missing = [];
+
+  if (plan.shortPlotPoints > 0) {
+    missing.push(`${plan.shortPlotPoints} ОС`);
+  }
+
+  if (plan.shortDoomD6 > 0) {
+    missing.push(`${plan.shortDoomD6} d6 Doom Pool`);
+  }
+
+  return `не хватает ${missing.join(' и ')}`;
+}
+
+/**
  * Подпись и подсказка GM-кнопки с именем персонажа и суммой списания.
  * При нехватке ресурсов ничего не спишется — мастер поправит вручную.
  * @param {{ actorName?: string, payload: Record<string, any> | null,
@@ -146,29 +157,11 @@ export function describeHitchUndo({ actorName, payload, availablePlotPoints, ava
   const label = `Не учитывать хитчи (${amounts.hitches}) — ${name}`;
 
   if (!amounts.canApply) {
-    if (amounts.checkFailed) {
-      return {
-        ...amounts,
-        label,
-        tooltip: `Персонаж: ${name}. Не удалось проверить остаток ресурсов — ничего не спишется.`,
-      };
-    }
+    const tooltip = amounts.checkFailed
+      ? `Персонаж: ${name}. Не удалось проверить остаток ресурсов — ничего не спишется.`
+      : `Персонаж: ${name}. Нельзя отменить: ${describeHitchUndoShortfall(amounts)}. Ничего не спишется — поправьте вручную.`;
 
-    const missing = [];
-
-    if (amounts.shortPlotPoints > 0) {
-      missing.push(`${amounts.shortPlotPoints} ОС`);
-    }
-
-    if (amounts.shortDoomD6 > 0) {
-      missing.push(`${amounts.shortDoomD6} d6 Doom Pool`);
-    }
-
-    return {
-      ...amounts,
-      label,
-      tooltip: `Персонаж: ${name}. Нельзя отменить: не хватает ${missing.join(' и ')}. Ничего не спишется — поправьте вручную.`,
-    };
+    return { ...amounts, label, tooltip };
   }
 
   const changes = [];
@@ -215,7 +208,7 @@ export function removeDoomD6(dice, amount) {
  * @returns {any[]}
  */
 export function patchHitchBlocks(blocks, payload) {
-  const cloned = JSON.parse(JSON.stringify(Array.isArray(blocks) ? blocks : []));
+  const cloned = cloneJson(Array.isArray(blocks) ? blocks : []);
 
   for (const block of cloned) {
     if (!block || typeof block !== 'object' || !Array.isArray(block.rows)) {
