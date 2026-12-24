@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue';
 import { useDiceRollerStore } from '@/stores/diceRollerStore';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
+import { useTargetStore } from '@/stores/targetStore';
 import { useWorldStore } from '@/stores/worldStore';
 import {
   buildPoolFormula,
@@ -27,6 +28,7 @@ import { getSystemApi } from '../../systemApi.js';
 import { useRollSelection } from '../../composables/useRollSelection.js';
 import ManualDiceEditor from '../../components/ManualDiceEditor.vue';
 import { buildRawRollCard, updateOrSendChatCard } from '../rolls/rollCard.js';
+import { resolveTargetActor } from '../rolls/targetActor.js';
 import { readStoredWorldPreset } from '../world/worldPresetRecord.js';
 
 const props = defineProps({
@@ -46,6 +48,7 @@ const diceRollerStore = useDiceRollerStore();
 const settingsStore = useSystemSettingsStore();
 const recordsStore = useSystemRecordsStore();
 const worldStore = useWorldStore();
+const targetStore = useTargetStore();
 
 const phase = ref('build');
 const rolling = ref(false);
@@ -54,7 +57,6 @@ const error = ref('');
 const status = ref('');
 const selectedDoom = ref([]);
 const selectedSceneTraits = ref([]);
-const selectedActorId = ref('');
 const selectedTargetStates = ref([]);
 const manualTraits = ref([]);
 const complications = ref([]);
@@ -91,10 +93,21 @@ const sceneTraits = computed(() => {
 });
 const worldPreset = computed(() => readStoredWorldPreset(recordsStore));
 const actors = computed(() => worldStore.currentWorld?.actors ?? []);
-const oppositionActor = computed(
-  () => actors.value.find((actor) => actor.id === selectedActorId.value) ?? null,
-);
-const targetActor = computed(() => oppositionActor.value);
+const targetEntityId = computed(() => {
+  const id = targetStore.targetActorId;
+
+  return typeof id === 'string' ? id : '';
+});
+const targetStoreName = computed(() => {
+  const name = targetStore.targetName;
+
+  return typeof name === 'string' ? name : '';
+});
+const targetActor = computed(() => resolveTargetActor({
+  targetActorId: targetEntityId.value,
+  actors: actors.value,
+}));
+const targetName = computed(() => targetActor.value?.name || targetStoreName.value || 'Цель');
 const targetStates = computed(() => (
   targetActor.value
     ? collectActorStates(targetActor.value.system ?? {}, { worldPreset: worldPreset.value })
@@ -125,7 +138,6 @@ function resetState() {
   status.value = '';
   selectedDoom.value = doomDice.value.map((_, index) => index);
   selectedSceneTraits.value = [];
-  selectedActorId.value = '';
   selectedTargetStates.value = [];
   manualTraits.value = [];
   complications.value = [];
@@ -192,7 +204,7 @@ function toggleDoom(index) {
     : [...selectedDoom.value, index];
 }
 
-watch(selectedActorId, () => {
+watch(targetEntityId, () => {
   selectedTargetStates.value = [];
   error.value = '';
 });
@@ -370,9 +382,9 @@ async function rollPool() {
     activePool.value = pool;
     activeFormula.value = formula;
     activeRawRollData.value = raw;
-    activeOppositionActorId.value = selectedActorId.value || null;
+    activeOppositionActorId.value = targetEntityId.value || null;
     activeDoomPaid.value = targetStatePaymentDice.value.map(({ die }) => die);
-    activeTargetActorName.value = targetActor.value?.name ?? '';
+    activeTargetActorName.value = targetEntityId.value ? targetName.value : '';
     activeTargetStateLabels.value = selectedTargetStates.value
       .map((stateId) => targetStates.value.find((state) => state.id === stateId))
       .filter(Boolean)
@@ -388,7 +400,7 @@ async function rollPool() {
 
     const rawCard = buildRawRollCard({
       title: activeOppositionActorId.value
-        ? `${oppositionActor.value?.name ?? 'Цель'}: оппозиция`
+        ? `${activeTargetActorName.value || 'Цель'}: оппозиция`
         : 'Мастер: оппозиция',
       rolled,
       speakerEntityId: activeOppositionActorId.value,
@@ -494,8 +506,8 @@ async function sendChatCard() {
     const effectText = result.effectDice
       ? `${result.effectDice.die}=${result.effectDice.value}`
       : 'кубика не осталось (d4)';
-    const title = oppositionActor.value
-      ? `${oppositionActor.value.name}: оппозиция`
+    const title = activeOppositionActorId.value
+      ? `${activeTargetActorName.value || 'Цель'}: оппозиция`
       : 'Мастер: оппозиция';
     const outcome = comparison.value;
     const label = `${title}: сумма ${result.total}, эффект ${result.effectDie}${result.hitches > 0 ? ` · возможности: ${result.hitches}` : ''}`;
@@ -654,22 +666,19 @@ function close() {
           <div class="cortex-section">
             <div class="cortex-section__head">
               <h3 class="cortex-section__title">Цель</h3>
-              <span class="cortex-section__hint">выберите цель — её состояния идут в пул оппозиции</span>
+              <span class="cortex-section__hint">состояния цели идут в пул оппозиции</span>
             </div>
-            <select v-model="selectedActorId" class="cortex-select">
-              <option value="">— без цели (ручной пул) —</option>
-              <option v-for="actor in actors" :key="actor.id" :value="actor.id">
-                {{ actor.name }}
-              </option>
-            </select>
+            <div v-if="!targetEntityId" class="cortex-empty">
+              Цель не выбрана. Выберите фишку на сцене: СКМ или T по фишке, либо «Выбрать цель» в её меню.
+            </div>
 
-            <template v-if="oppositionActor">
+            <template v-else-if="targetActor">
               <div v-if="targetStates.length === 0" class="cortex-empty">
                 У цели нет состояний с кубиком.
               </div>
               <template v-else>
                 <div class="cortex-section__head">
-                  <span class="cortex-sheet__label">Состояния: {{ oppositionActor.name }}</span>
+                  <span class="cortex-sheet__label">Состояния: {{ targetName }}</span>
                   <span v-if="targetStateExtraCount > 0" class="cortex-chip">
                     доп. состояния: −{{ targetStateExtraCount }} куб. Doom Pool
                   </span>
@@ -707,6 +716,9 @@ function close() {
                 </template>
               </template>
             </template>
+            <div v-else class="cortex-empty">
+              Цель «{{ targetName }}»: нет состояний с кубиком.
+            </div>
           </div>
 
           <ManualDiceEditor

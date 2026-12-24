@@ -68,38 +68,109 @@ export function isActorOwnedByUser(actor, userId) {
 }
 
 /**
- * Сколько ОС и d6 реально спишет откат: не больше хитчей и не больше остатка.
+ * Сколько ОС и d6 требуется списать откатом и хватает ли на это остатка.
+ * Требуемые суммы ограничены числом хитчей (защита от подмены payload), но по
+ * остатку не обрезаются: если ресурсов не хватает хотя бы на одно из списаний,
+ * откат не должен менять ничего (`canApply: false`).
  * @param {Record<string, any> | null} payload
  * @param {{ availablePlotPoints?: number, availableDoomD6?: number }} [limits]
- * @returns {{ hitches: number, ppSubtract: number, doomRemove: number }}
+ * @returns {{
+ *   hitches: number,
+ *   ppSubtract: number,
+ *   doomRemove: number,
+ *   availablePlotPoints: number | null,
+ *   availableDoomD6: number | null,
+ *   shortPlotPoints: number,
+ *   shortDoomD6: number,
+ *   checkFailed: boolean,
+ *   canApply: boolean,
+ * }}
  */
 export function resolveHitchUndoAmounts(payload, limits = {}) {
   const hitches = Math.max(0, Math.trunc(Number(payload?.hitches) || 0));
-  const clamp = (value, max) => {
-    const count = Math.min(hitches, Math.max(0, Math.trunc(Number(value) || 0)));
-    const limit = Number(max);
+  const required = (value) => Math.min(hitches, Math.max(0, Math.trunc(Number(value) || 0)));
+  const available = (value) => {
+    if (value === undefined || value === null || value === '') {
+      return null;
+    }
 
-    return Number.isFinite(limit) ? Math.min(count, Math.max(0, Math.trunc(limit))) : count;
+    const count = Number(value);
+
+    return Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : null;
   };
+  const ppSubtract = required(payload?.ppSubtract);
+  const doomRemove = required(payload?.doomRemove);
+  const availablePlotPoints = available(limits.availablePlotPoints);
+  const availableDoomD6 = available(limits.availableDoomD6);
+  const ppOk = ppSubtract === 0
+    || (availablePlotPoints !== null && availablePlotPoints >= ppSubtract);
+  const doomOk = doomRemove === 0
+    || (availableDoomD6 !== null && availableDoomD6 >= doomRemove);
+  const shortPlotPoints = ppOk
+    ? 0
+    : (availablePlotPoints === null ? ppSubtract : ppSubtract - availablePlotPoints);
+  const shortDoomD6 = doomOk
+    ? 0
+    : (availableDoomD6 === null ? doomRemove : doomRemove - availableDoomD6);
+  const checkFailed = (ppSubtract > 0 && availablePlotPoints === null)
+    || (doomRemove > 0 && availableDoomD6 === null);
 
   return {
     hitches,
-    ppSubtract: clamp(payload?.ppSubtract, limits.availablePlotPoints),
-    doomRemove: clamp(payload?.doomRemove, limits.availableDoomD6),
+    ppSubtract,
+    doomRemove,
+    availablePlotPoints,
+    availableDoomD6,
+    shortPlotPoints,
+    shortDoomD6,
+    checkFailed,
+    canApply: ppOk && doomOk,
   };
 }
 
 /**
  * Подпись и подсказка GM-кнопки с именем персонажа и суммой списания.
+ * При нехватке ресурсов ничего не спишется — мастер поправит вручную.
  * @param {{ actorName?: string, payload: Record<string, any> | null,
  *   availablePlotPoints?: number, availableDoomD6?: number }} input
- * @returns {{ hitches: number, ppSubtract: number, doomRemove: number, label: string, tooltip: string }}
+ * @returns {{
+ *   hitches: number, ppSubtract: number, doomRemove: number,
+ *   canApply: boolean, label: string, tooltip: string,
+ * }}
  */
 export function describeHitchUndo({ actorName, payload, availablePlotPoints, availableDoomD6 }) {
   const amounts = resolveHitchUndoAmounts(payload, { availablePlotPoints, availableDoomD6 });
   const name = typeof actorName === 'string' && actorName.trim()
     ? actorName.trim()
     : 'Неизвестный персонаж';
+  const label = `Не учитывать хитчи (${amounts.hitches}) — ${name}`;
+
+  if (!amounts.canApply) {
+    if (amounts.checkFailed) {
+      return {
+        ...amounts,
+        label,
+        tooltip: `Персонаж: ${name}. Не удалось проверить остаток ресурсов — ничего не спишется.`,
+      };
+    }
+
+    const missing = [];
+
+    if (amounts.shortPlotPoints > 0) {
+      missing.push(`${amounts.shortPlotPoints} ОС`);
+    }
+
+    if (amounts.shortDoomD6 > 0) {
+      missing.push(`${amounts.shortDoomD6} d6 Doom Pool`);
+    }
+
+    return {
+      ...amounts,
+      label,
+      tooltip: `Персонаж: ${name}. Нельзя отменить: не хватает ${missing.join(' и ')}. Ничего не спишется — поправьте вручную.`,
+    };
+  }
+
   const changes = [];
 
   if (amounts.ppSubtract > 0) {
@@ -112,7 +183,7 @@ export function describeHitchUndo({ actorName, payload, availablePlotPoints, ava
 
   return {
     ...amounts,
-    label: `Не учитывать хитчи (${amounts.hitches}) — ${name}`,
+    label,
     tooltip: `Персонаж: ${name}. Спишется: ${changes.length > 0 ? changes.join(', ') : 'изменений нет'}`,
   };
 }

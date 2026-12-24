@@ -12,6 +12,7 @@ import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
 import { useSystemSettingsStore } from '@/stores/systemSettingsStore';
 import { useWorldStore } from '@/stores/worldStore';
 import CortexSheet from './CortexSheet.vue';
+import CortexRollModal from './CortexRollModal.vue';
 import DeleteConfirmModal from './components/DeleteConfirmModal.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
 import ActorStatesTokenDisplay from './features/actor-visibility/ActorStatesTokenDisplay.vue';
@@ -30,6 +31,11 @@ import {
   describeHitchUndoAction,
   undoPlayerHitches,
 } from './features/rolls/playerHitches.js';
+import {
+  resolveShelfRollTarget,
+  SHELF_ROLL_REASON_MULTIPLE,
+  SHELF_ROLL_REASON_UNAVAILABLE,
+} from './features/rolls/shelfRoll.js';
 import { setSystemApi } from './systemApi.js';
 import {
   createDefaultActorTemplate,
@@ -119,6 +125,7 @@ VTTSystems.register(SYSTEM_ID, (api) => {
   api.modal('OppositionModal', OppositionModal);
   api.modal('SceneTraitsModal', SceneTraitsModal);
   api.modal('WorldPresetModal', WorldPresetModal);
+  api.modal('CortexRollModal', CortexRollModal);
 
   // Справочник правил: базовый компендиум системы (data/srd/glossary).
   api.entityCard({
@@ -148,6 +155,107 @@ VTTSystems.register(SYSTEM_ID, (api) => {
   // открывает компактный вариант; мастеру доступна кнопка «Редактировать».
   let sceneTraitsPanelOpened = false;
 
+  // Выделение фишек на сцене (хук `token:selected`) для кнопки броска на полке:
+  // контекст полки даёт только одну фишку или fallback-персонажа, а нам важно
+  // отличать «выбрано 0», «выбрана одна доступная» и «выбрано несколько».
+  const tokenSelection = { sceneId: null, ids: [] };
+  let shelf = null;
+
+  function resetTokenSelection() {
+    tokenSelection.sceneId = null;
+    tokenSelection.ids = [];
+  }
+
+  function currentSceneTokenIds(worldStore, context) {
+    const sceneId = worldStore.currentScene?.id ?? null;
+
+    if (sceneId && tokenSelection.sceneId === sceneId) {
+      return [...tokenSelection.ids];
+    }
+
+    const tokenId = typeof context?.tokenId === 'string' ? context.tokenId : '';
+
+    return tokenId ? [tokenId] : [];
+  }
+
+  function resolveShelfRoll(worldStore, context = {}) {
+    const world = worldStore.currentWorld ?? null;
+    const userId = worldStore.currentUser?.id
+      ?? worldStore.connectionState?.loggedAsUserId
+      ?? '';
+    const isGM = worldStore.isGM === true;
+
+    return resolveShelfRollTarget({
+      tokenIds: currentSceneTokenIds(worldStore, context),
+      tokens: worldStore.currentScene?.tokens,
+      actors: world?.actors,
+      creatures: world?.creatures,
+      isGM,
+      userId,
+    });
+  }
+
+  function describeShelfRollRefusal(reason) {
+    if (reason === SHELF_ROLL_REASON_MULTIPLE) {
+      return 'Выбрано несколько доступных персонажей — оставьте одного';
+    }
+
+    if (reason === SHELF_ROLL_REASON_UNAVAILABLE) {
+      return 'Нет прав на бросок выбранной фишкой';
+    }
+
+    return 'Выберите на сцене фишку своего персонажа или существа';
+  }
+
+  function openShelfRoll(context = {}) {
+    let worldStore;
+
+    try {
+      worldStore = useWorldStore(api.pinia);
+    } catch {
+      return;
+    }
+
+    const target = resolveShelfRoll(worldStore, context);
+
+    if (!target.entity) {
+      return;
+    }
+
+    if (target.kind === 'creature') {
+      openModal('CortexRollModal', { creature: target.entity });
+    } else {
+      openModal('CortexRollModal', { actor: target.entity });
+    }
+  }
+
+  function buildShelfRollButton(worldStore, context) {
+    const target = resolveShelfRoll(worldStore, context);
+
+    if (!target.entity) {
+      const reason = describeShelfRollRefusal(target.reason);
+
+      return {
+        id: 'roll',
+        icon: 'tabler:dice',
+        label: 'Бросок',
+        tooltip: reason,
+        disabled: true,
+        disabledReason: reason,
+      };
+    }
+
+    const name = target.entity.name || 'Без имени';
+
+    return {
+      id: 'roll',
+      icon: 'tabler:dice',
+      label: 'Бросок',
+      tooltip: `Бросить пул: ${name}`,
+      onClick: (clickContext) => openShelfRoll(clickContext ?? context),
+    };
+  }
+
   function openCompactSceneTraits() {
     return openModal('SceneTraitsModal', {
       _modalKey: 'scene-traits-panel',
@@ -176,17 +284,38 @@ VTTSystems.register(SYSTEM_ID, (api) => {
 
   api.hooks?.on?.('render:scene', openSceneTraitsPanel);
   api.hooks?.on?.('ready', openSceneTraitsPanel);
+  api.hooks?.on?.('token:selected', (sceneId, tokenIds) => {
+    tokenSelection.sceneId = typeof sceneId === 'string' ? sceneId : null;
+    tokenSelection.ids = Array.isArray(tokenIds)
+      ? tokenIds.filter((id) => typeof id === 'string' && id)
+      : [];
+    shelf?.refresh?.();
+  });
   api.hooks?.on?.('world:closed', () => {
     sceneTraitsPanelOpened = false;
+    resetTokenSelection();
   });
   openSceneTraitsPanel();
 
   // Полка действий слева от хотбара: инструменты мира не привязаны к листу.
   if (typeof api.actionShelf === 'function') {
-    const shelf = api.actionShelf({
-      list: ({ isGM }) => {
+    shelf = api.actionShelf({
+      list: (context = {}) => {
         const buttons = [];
         let doomEnabled = false;
+        let worldStore = null;
+
+        try {
+          worldStore = useWorldStore(api.pinia);
+        } catch {
+          worldStore = null;
+        }
+
+        const isGM = worldStore ? worldStore.isGM === true : context.isGM === true;
+
+        if (worldStore) {
+          buttons.push(buildShelfRollButton(worldStore, context));
+        }
 
         try {
           // Стор настроек мира доступен во время работы приложения.

@@ -103,38 +103,103 @@ test('хитчи: владение персонажем и автор сообщ
   assert.equal(resolveMessageAuthorId({}), '');
 });
 
-test('хитчи: подпись кнопки и ограничение списания по остатку', () => {
+test('хитчи: сумма списания и проверка остатка без частичного списания', () => {
   assert.deepEqual(
     resolveHitchUndoAmounts(
       { hitches: 3, ppSubtract: 2, doomRemove: 3 },
       { availablePlotPoints: 1, availableDoomD6: 5 },
     ),
-    { hitches: 3, ppSubtract: 1, doomRemove: 3 },
+    {
+      hitches: 3,
+      ppSubtract: 2,
+      doomRemove: 3,
+      availablePlotPoints: 1,
+      availableDoomD6: 5,
+      shortPlotPoints: 1,
+      shortDoomD6: 0,
+      checkFailed: false,
+      canApply: false,
+    },
   );
   assert.deepEqual(
     resolveHitchUndoAmounts({ hitches: 2, ppSubtract: 5, doomRemove: 9 }),
-    { hitches: 2, ppSubtract: 2, doomRemove: 2 },
+    {
+      hitches: 2,
+      ppSubtract: 2,
+      doomRemove: 2,
+      availablePlotPoints: null,
+      availableDoomD6: null,
+      shortPlotPoints: 2,
+      shortDoomD6: 2,
+      checkFailed: true,
+      canApply: false,
+    },
   );
 
+  const exact = resolveHitchUndoAmounts(
+    { hitches: 2, ppSubtract: 2, doomRemove: 2 },
+    { availablePlotPoints: 2, availableDoomD6: 2 },
+  );
+
+  assert.equal(exact.canApply, true);
+  assert.equal(exact.shortPlotPoints, 0);
+  assert.equal(exact.shortDoomD6, 0);
+
+  const noDebit = resolveHitchUndoAmounts(
+    { hitches: 1, ppSubtract: 0, doomRemove: 0 },
+    {},
+  );
+
+  assert.equal(noDebit.canApply, true);
+  assert.equal(noDebit.checkFailed, false);
+});
+
+test('хитчи: подпись кнопки показывает списание или нехватку ресурсов', () => {
   const described = describeHitchUndo({
+    actorName: 'Аня',
+    payload: { hitches: 2, ppSubtract: 2, doomRemove: 2 },
+    availablePlotPoints: 2,
+    availableDoomD6: 2,
+  });
+
+  assert.equal(described.label, 'Не учитывать хитчи (2) — Аня');
+  assert.equal(described.canApply, true);
+  assert.equal(described.ppSubtract, 2);
+  assert.equal(described.doomRemove, 2);
+  assert.match(described.tooltip, /Персонаж: Аня/);
+  assert.match(described.tooltip, /−2 ОС/);
+  assert.match(described.tooltip, /−2 d6 из Doom Pool/);
+
+  const insufficient = describeHitchUndo({
     actorName: 'Аня',
     payload: { hitches: 2, ppSubtract: 2, doomRemove: 2 },
     availablePlotPoints: 1,
     availableDoomD6: 0,
   });
 
-  assert.equal(described.label, 'Не учитывать хитчи (2) — Аня');
-  assert.equal(described.ppSubtract, 1);
-  assert.equal(described.doomRemove, 0);
-  assert.match(described.tooltip, /Персонаж: Аня/);
-  assert.match(described.tooltip, /−1 ОС/);
-  assert.doesNotMatch(described.tooltip, /Doom Pool/);
+  assert.equal(insufficient.canApply, false);
+  assert.equal(insufficient.ppSubtract, 2);
+  assert.equal(insufficient.doomRemove, 2);
+  assert.match(insufficient.tooltip, /не хватает 1 ОС и 2 d6 Doom Pool/);
+  assert.match(insufficient.tooltip, /Ничего не спишется/);
+  assert.doesNotMatch(insufficient.tooltip, /Спишется: −/);
 
   const unknown = describeHitchUndo({
     payload: { hitches: 1, ppSubtract: 1 },
-    availablePlotPoints: 0,
   });
 
   assert.equal(unknown.label, 'Не учитывать хитчи (1) — Неизвестный персонаж');
-  assert.match(unknown.tooltip, /изменений нет/);
+  assert.equal(unknown.canApply, false);
+  assert.equal(unknown.checkFailed, true);
+  assert.match(unknown.tooltip, /Не удалось проверить остаток/);
+  assert.match(unknown.tooltip, /ничего не спишется/);
+
+  const noChanges = describeHitchUndo({
+    payload: { hitches: 1, ppSubtract: 0, doomRemove: 0 },
+    availablePlotPoints: 0,
+    availableDoomD6: 0,
+  });
+
+  assert.equal(noChanges.canApply, true);
+  assert.match(noChanges.tooltip, /изменений нет/);
 });

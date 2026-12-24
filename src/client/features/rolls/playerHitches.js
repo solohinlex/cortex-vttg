@@ -169,10 +169,30 @@ export async function undoPlayerHitches({ api, message, followUp }) {
   const currentRecord = recordsStore.getRecord(DOOM_POOL_SCOPE, DOOM_POOL_OWNER_ID);
   const existing = currentRecord && typeof currentRecord === 'object' ? currentRecord : {};
   const dice = normalizeDoomPool(currentRecord, []);
-  const { hitches, ppSubtract, doomRemove } = resolveHitchUndoAmounts(payload, {
+  const plan = resolveHitchUndoAmounts(payload, {
     availablePlotPoints: Math.max(0, Math.trunc(Number(actor.system?.plotPoints) || 0)),
     availableDoomD6: dice.filter((die) => die === 'd6').length,
   });
+
+  if (!plan.canApply) {
+    if (plan.checkFailed) {
+      throw new Error('Не удалось проверить остаток ОС и Doom Pool');
+    }
+
+    const missing = [];
+
+    if (plan.shortPlotPoints > 0) {
+      missing.push(`${plan.shortPlotPoints} ОС`);
+    }
+
+    if (plan.shortDoomD6 > 0) {
+      missing.push(`${plan.shortDoomD6} d6 Doom Pool`);
+    }
+
+    throw new Error(`Недостаточно ресурсов для отмены хитчей: не хватает ${missing.join(' и ')}`);
+  }
+
+  const { hitches, ppSubtract, doomRemove } = plan;
   const socket = getActiveSocket();
 
   startedUndoActions.add(guardKey);

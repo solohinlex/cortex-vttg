@@ -27,6 +27,7 @@ const HOST_MODULES = [
   '@/stores/systemSettingsStore',
   '@/stores/systemRecordsStore',
   '@/stores/systemSettingsStore',
+  '@/stores/targetStore',
   '@/stores/worldCountersStore',
   '@/stores/worldStore',
 ];
