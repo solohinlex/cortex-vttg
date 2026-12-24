@@ -100,7 +100,7 @@
 
 - `main` — только релизные состояния (версия в `system.json` = последний тег); по `main/system.json` публикуется манифест установки.
 - `dev` — повседневная разработка и промежуточные коммиты; прямые push разрешены.
-- Релиз: подготовка на `dev` → PR `dev → main` (живёт до merge-коммита, обязательный CI-чек `check`) → тег `vX.Y.Z` на `main` → `npm run pack`/GitHub Release → `git switch dev && git merge --ff-only main`.
+- Релиз: подготовка на `dev` → **обязательная ручная проверка работы в VTTG** по `docs/release-checklist.md` (установка, доверие, ключевые сценарии; тесты и CI её не заменяют) → PR `dev → main` (живёт до merge-коммита, обязательный CI-чек `check`) → тег `vX.Y.Z` на `main` → `npm run pack`/GitHub Release → `git switch dev && git merge --ff-only main`.
 - Хотфикс: от `main`/из `dev` → PR в `main` → тег/релиз → синхронизация `dev`.
 - Dependabot целится в `dev` (`target-branch: dev`). Ветки `main`/`dev` защищены от force push и удаления; прямые push в `main` запрещены, теги `v*` защищены.
 
