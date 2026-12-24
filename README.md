@@ -3,7 +3,7 @@
 Неофициальная игровая система **Cortex Prime** для [VTTG](https://new.ttg.club/vttg) (Virtual TTG Club): универсальное ядро Cortex и настраиваемый пресет мира для любого сеттинга.
 
 - Лицензия: [MIT](LICENSE).
-- Версия системы: `0.7.1` (см. `system.json`).
+- Версия системы: `0.8.0` (см. `system.json`).
 - Манифест для установки: [`system.json`](https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json).
 - План и этапы: [docs/plan.md](docs/plan.md); идеи бэклога: [docs/ideas.md](docs/ideas.md).
 
@@ -162,7 +162,7 @@ Doom Pool (`world` / `cortex-prime`) и определение пресета м
 ## Структура
 
 ```
-system.json           манифест системы (id: cortex-prime, версия 0.7.1, dataPath: ./data)
+system.json           манифест системы (id: cortex-prime, версия 0.8.0, dataPath: ./data)
 index.js              серверная часть (VttSystem: настройки, счётчики, события, нормализация актёров и существ)
 rules.js              фасад общих правил (реэкспорт src/shared)
 src/shared/
