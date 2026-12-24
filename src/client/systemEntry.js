@@ -14,6 +14,8 @@ import { useWorldStore } from '@/stores/worldStore';
 import CortexSheet from './CortexSheet.vue';
 import DeleteConfirmModal from './components/DeleteConfirmModal.vue';
 import ActorSettingsModal from './features/actor-settings/ActorSettingsModal.vue';
+import ActorStatesTokenDisplay from './features/actor-visibility/ActorStatesTokenDisplay.vue';
+import SelectedActorStates from './features/actor-visibility/SelectedActorStates.vue';
 import CompendiumDataModal from './features/compendium/CompendiumDataModal.vue';
 import CreatureSettingsModal from './features/creatures/CreatureSettingsModal.vue';
 import CreatureSheet from './features/creatures/CreatureSheet.vue';
@@ -85,6 +87,16 @@ VTTSystems.register(SYSTEM_ID, (api) => {
     api.uiSystem({
       actorDeleteConfirmModal: DeleteConfirmModal,
       creatureDeleteConfirmModal: DeleteConfirmModal,
+      selectedEntityActions: SelectedActorStates,
+    });
+  }
+
+  // Состояния чужих актёров доступны всем: компактно на фишке сцены.
+  if (typeof api.tokenDisplay === 'function') {
+    api.tokenDisplay({
+      id: 'actor-states',
+      component: ActorStatesTokenDisplay,
+      placement: 'append',
     });
   }
 

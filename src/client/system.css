@@ -583,3 +583,114 @@
 .cortex-glossary-detail__text p {
   margin: 0;
 }
+
+/* Публичный лист чужого актёра */
+.cortex-summary-name {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cortex-summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cortex-state-note {
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Состояния на фишке и у выделенной сущности */
+.cortex-state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.22));
+  background: color-mix(in srgb, var(--ui-bg, #18181b) 82%, transparent);
+  color: var(--ui-text, #f4f4f5);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cortex-state-chip--permanent {
+  border-color: var(--ui-warning, #f59e0b);
+}
+
+.cortex-state-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cortex-state-chip__die {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--ui-primary, #3b82f6);
+}
+
+.cortex-state-chip--more {
+  font-weight: 600;
+}
+
+.cortex-token-states {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  max-width: 240px;
+  pointer-events: auto;
+}
+
+.cortex-token-states .cortex-state-chip {
+  max-width: 120px;
+  padding: 1px 4px;
+  font-size: 10px;
+}
+
+.cortex-selected-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 280px;
+}
+
+/* Кнопка листа — отдельный акцент, не похожа на чип состояния */
+.cortex-token-sheet-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-primary, #3b82f6);
+  background: color-mix(in srgb, var(--ui-primary, #3b82f6) 72%, #000 28%);
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.cortex-token-sheet-button:hover {
+  background: var(--ui-primary, #3b82f6);
+}
+
+.cortex-token-sheet-button__icon {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+}

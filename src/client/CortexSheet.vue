@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import { emitEntityChange } from '@/core/entityUtils';
 import { useModalManager } from '@/shared_ui/composables/useModalManager';
 import { useSystemRecordsStore } from '@/stores/systemRecordsStore';
+import { useWorldStore } from '@/stores/worldStore';
 import {
   getPreset,
   listPresets,
@@ -18,6 +19,8 @@ import {
 import { getPresetSections } from './presets/index.js';
 import { readStoredWorldPreset } from './features/world/worldPresetRecord.js';
 import { resolveAssetUrl } from './utils/assetUrl.js';
+import ActorSummaryView from './features/actor-visibility/ActorSummaryView.vue';
+import { resolveActorViewMode } from './features/actor-visibility/actorVisibility.js';
 import CortexRollModal from './CortexRollModal.vue';
 
 const props = defineProps({
@@ -42,6 +45,12 @@ const emit = defineEmits(['update:open', 'save', 'close', 'bring-to-front', 'upd
 
 const modalManager = useModalManager();
 const recordsStore = useSystemRecordsStore();
+const worldStore = useWorldStore();
+
+const isGm = computed(() => Boolean(worldStore.isGM));
+const currentUserId = computed(
+  () => worldStore.currentUser?.id ?? worldStore.connectionState?.loggedAsUserId ?? null,
+);
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 
@@ -86,6 +95,24 @@ const actorFromWorld = computed(() => {
   const id = props.actorId || createdId.value;
 
   return id ? props.actors?.find((entry) => entry.id === id) ?? null : null;
+});
+
+/**
+ * Полный лист — мастеру и владельцу; остальным — публичный read-only
+ * (Отличия, трейт-сеты и состояния) либо только состояния при закрытом листе.
+ * Новый несохранённый персонаж всегда редактируется.
+ */
+const viewMode = computed(() => {
+  const actor = actorFromWorld.value;
+
+  if (!actor) {
+    return 'full';
+  }
+
+  return resolveActorViewMode(actor, {
+    isGM: isGm.value,
+    userId: currentUserId.value,
+  });
 });
 
 function toDraft(actor) {
@@ -216,6 +243,10 @@ function close() {
 }
 
 function openRoll() {
+  if (viewMode.value !== 'full') {
+    return;
+  }
+
   if (!actorFromWorld.value) {
     status.value = 'Сначала сохраните персонажа';
     statusIsError.value = true;
@@ -236,7 +267,7 @@ function openRoll() {
 }
 
 async function save() {
-  if (!draft.value || saving.value) {
+  if (!draft.value || saving.value || viewMode.value !== 'full') {
     return;
   }
 
@@ -343,7 +374,14 @@ async function save() {
     @bring-to-front="emit('bring-to-front')"
   >
     <template #body>
-      <div v-if="draft" class="cortex-sheet">
+      <ActorSummaryView
+        v-if="draft && viewMode !== 'full'"
+        :actor="actorFromWorld"
+        :mode="viewMode"
+        :world-preset="worldPreset"
+        :world-port="props.worldPort"
+      />
+      <div v-else-if="draft" class="cortex-sheet">
         <div class="cortex-section">
           <div class="cortex-hero">
             <div class="cortex-portrait">
@@ -423,13 +461,16 @@ async function save() {
     <template #footer>
       <div class="cortex-sheet__footer">
         <span
+          v-if="viewMode === 'full'"
           class="cortex-sheet__status"
           :class="{ 'cortex-sheet__status--error': statusIsError }"
         >
           {{ status }}
         </span>
+        <span v-else />
         <div class="cortex-sheet__actions">
           <UButton
+            v-if="viewMode === 'full'"
             variant="soft"
             color="primary"
             icon="tabler:dice"
@@ -445,6 +486,7 @@ async function save() {
             Закрыть
           </UButton>
           <UButton
+            v-if="viewMode === 'full'"
             color="primary"
             icon="tabler:device-floppy"
             :loading="saving"
