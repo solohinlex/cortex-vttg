@@ -33,7 +33,9 @@ test('манифест публикации: download и manifest для тек�
   assert.match(system.manifest, /^https:\/\//);
   assert.ok(system.manifest.includes('/cortex-vttg/'));
   assert.ok(system.manifest.endsWith('/system.json'));
-  assert.equal(system.hostContract.version, '2.9.0');
+  assert.equal(system.hostContract.version, '2.15.0');
+  assert.equal(system.compatibility.minimum, '1.0.225');
+  assert.equal(system.compatibility.verified, '1.0.225');
   assert.equal(system.dataPath, './data');
 });
 

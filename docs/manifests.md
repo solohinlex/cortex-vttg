@@ -11,6 +11,7 @@
 
 | Версия | Манифест версии (тег) | `hostContract` | Совместимость VTTG (min / verified) | Архив |
 | --- | --- | --- | --- | --- |
+| 0.8.1 | [v0.8.1](https://raw.githubusercontent.com/solohinlex/cortex-vttg/v0.8.1/system.json) | 2.15.0 | 1.0.225 / 1.0.225 | [cortex-prime-0.8.1.zip](https://github.com/solohinlex/cortex-vttg/releases/download/v0.8.1/cortex-prime-0.8.1.zip) |
 | 0.8.0 | [v0.8.0](https://raw.githubusercontent.com/solohinlex/cortex-vttg/v0.8.0/system.json) | 2.9.0 | 1.0.137 / 1.0.137 | [cortex-prime-0.8.0.zip](https://github.com/solohinlex/cortex-vttg/releases/download/v0.8.0/cortex-prime-0.8.0.zip) |
 | 0.7.1 | [v0.7.1](https://raw.githubusercontent.com/solohinlex/cortex-vttg/v0.7.1/system.json) | 2.9.0 | 1.0.137 / 1.0.137 | [cortex-prime-0.7.1.zip](https://github.com/solohinlex/cortex-vttg/releases/download/v0.7.1/cortex-prime-0.7.1.zip) |
 | 0.7.0 | [v0.7.0](https://raw.githubusercontent.com/solohinlex/cortex-vttg/v0.7.0/system.json) | 2.9.0 | 1.0.137 / 1.0.137 | [cortex-prime-0.7.0.zip](https://github.com/solohinlex/cortex-vttg/releases/download/v0.7.0/cortex-prime-0.7.0.zip) |
