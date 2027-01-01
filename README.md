@@ -3,7 +3,7 @@
 Неофициальная игровая система **Cortex Prime** для [VTTG](https://new.ttg.club/vttg) (Virtual TTG Club): универсальное ядро Cortex и настраиваемый пресет мира для любого сеттинга.
 
 - Лицензия: [MIT](LICENSE).
-- Версия системы: `0.8.0` (см. `system.json`).
+- Версия системы: `0.8.1` (см. `system.json`).
 - Манифест для установки: [`system.json`](https://raw.githubusercontent.com/solohinlex/cortex-vttg/main/system.json).
 - План и этапы: [docs/plan.md](docs/plan.md); идеи бэклога: [docs/ideas.md](docs/ideas.md).
 
@@ -12,13 +12,13 @@
 ## Требования
 
 - Node.js 20+ и npm.
-- VTTG `1.0.137` (контракт модулей хоста `2.9.0`).
+- VTTG `1.0.225` (контракт модулей хоста `2.15.0`).
 
 ### Разработка и релизы
 
 - `main` — только релизные состояния; манифест установки (`main/system.json`) всегда указывает на последнюю выпущенную версию.
 - `dev` — рабочая ветка для изменений и промежуточных коммитов; Dependabot обновляет зависимости через `dev`.
-- Релиз готовится в `dev` и попадает в `main` через pull request с обязательным CI-чеком; затем на коммит `main` ставится тег `vX.Y.Z` и публикуется GitHub Release с архивом `cortex-prime-X.Y.Z.zip`.
+- Релиз готовится в `dev`, проходит **обязательную ручную проверку работы в VTTG** по [`docs/release-checklist.md`](docs/release-checklist.md) (установка, доверие, ключевые сценарии; тесты и CI её не заменяют) и попадает в `main` через pull request с обязательным CI-чеком; затем на коммит `main` ставится тег `vX.Y.Z` и публикуется GitHub Release с архивом `cortex-prime-X.Y.Z.zip`. Старые релизы и теги храним для отката и совместимости; список манифестов по версиям — в [`docs/manifests.md`](docs/manifests.md).
 
 ## Сборка и установка
 
@@ -168,7 +168,7 @@ Doom Pool (`world` / `cortex-prime`) и определение пресета м
 ## Структура
 
 ```
-system.json           манифест системы (id: cortex-prime, версия 0.8.0, dataPath: ./data)
+system.json           манифест системы (id: cortex-prime, версия 0.8.1, dataPath: ./data)
 index.js              серверная часть (VttSystem: настройки, счётчики, события, нормализация актёров и существ)
 rules.js              фасад общих правил (реэкспорт src/shared)
 src/shared/

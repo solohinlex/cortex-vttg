@@ -27,7 +27,7 @@ export class CortexPrimeSystem {
 
   name = 'Cortex Prime';
 
-  version = '0.8.0';
+  version = '0.8.1';
 
   api = null;
 
